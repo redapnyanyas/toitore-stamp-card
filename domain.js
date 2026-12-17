@@ -36,9 +36,19 @@
   const dateOK = v => typeof v === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(v) && !Number.isNaN(Date.parse(v));
   const rewardOK = v => obj(v) && has(rewardTypes, v.type) && str(v.name, 36);
   const artOK = v => typeof v === 'string' && v.length <= 600000 && /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(v) && v.slice(v.indexOf(',')+1).length % 4 === 0;
+  const cardColors = Object.freeze({red:'赤', blue:'青', yellow:'黄', green:'緑', pink:'桃', purple:'紫', orange:'橙'});
+  const legacyCardColors = Object.freeze({lavender:'purple', sky:'blue', mint:'green', peach:'pink'});
+  const defaultColor = 'purple';
+  const colorOK = v => typeof v==='string' && has(cardColors,v);
+  function fillLegacyCardColors(state, legacyTheme) {
+    const color=has(legacyCardColors,legacyTheme)?legacyCardColors[legacyTheme]:defaultColor;
+    let changed=false;
+    for (const p of state.profiles) if (!colorOK(p.color)) { p.color=color; changed=true; }
+    return changed;
+  }
   const stateData = () => ({ v: version, active: null, profiles: [], events: [], coupons: [], stamps: [] });
   const defaults = () => ({
-    name: '', sit: true, poo: 'bonus', goal: 10, goldGoal: 10, stamp: 'asobi_shape_star',
+    name: '', sit: true, poo: 'bonus', goal: 10, goldGoal: 10, stamp: 'asobi_shape_star', color: defaultColor,
     rewardEnabled: true, goldRewardEnabled: true,
     reward: { type: 'snack', name: 'おかしを ひとつ' }, goldReward: { type: 'outing', name: 'すきなところに おでかけ' }
   });
@@ -53,6 +63,7 @@
   function configOK(c, state) {
     return obj(c) && typeof c.name==='string' && c.name.length<=24 && (!c.name.trim() || str(c.name,24)) && typeof c.sit === 'boolean' && ['regular', 'bonus','gold'].includes(c.poo)
       && num(c.goal, 10, 30) && num(c.goldGoal, 10, 30) && stampOK(c.stamp, state)
+      && (c.color===undefined || colorOK(c.color))
       && (c.rewardEnabled===undefined || typeof c.rewardEnabled==='boolean')
       && (c.goldRewardEnabled===undefined || typeof c.goldRewardEnabled==='boolean')
       && rewardOK(c.reward) && rewardOK(c.goldReward);
@@ -68,13 +79,13 @@
     validate(stampOK(stamp,state),'選んだスタンプが見つかりません。');
     p.stamp=stamp;
   }
-  const cleanConfig = c => ({ name: c.name.trim()?c.name:'', sit: c.sit, poo: c.poo, goal: c.goal, goldGoal: c.goldGoal, stamp: c.stamp, rewardEnabled: c.rewardEnabled!==false, goldRewardEnabled: c.goldRewardEnabled!==false, reward: { type: c.reward.type, name: c.reward.name }, goldReward: { type: c.goldReward.type, name: c.goldReward.name } });
+  const cleanConfig = c => ({ name: c.name.trim()?c.name:'', sit: c.sit, poo: c.poo, goal: c.goal, goldGoal: c.goldGoal, stamp: c.stamp, ...(c.color===undefined?{}:{color:c.color}), rewardEnabled: c.rewardEnabled!==false, goldRewardEnabled: c.goldRewardEnabled!==false, reward: { type: c.reward.type, name: c.reward.name }, goldReward: { type: c.goldReward.type, name: c.goldReward.name } });
   function saveProfile(state, id, data, newId = uid()) {
     validate(configOK(data,state), 'お名前やカードの設定をご確認ください。');
     const c = cleanConfig(data);
     if (!id) {
       validate(state.profiles.length < max.profiles && idOK(newId) && !state.profiles.some(x => x.id===newId), 'この端末に追加できる人数の上限に達しました。');
-      state.profiles.push({ id: newId, ...c, cards: { normal: card(c.goal), gold: card(c.goldGoal) } });
+      state.profiles.push({ id: newId, color: defaultColor, ...c, cards: { normal: card(c.goal), gold: card(c.goldGoal) } });
       state.active = newId;
     } else {
       const p = fetchProfile(state, id);
@@ -167,7 +178,7 @@
       return record(state,profileId,kind,diaper,{id:old.id,at:old.at,stamp:stamp??old.stamp,priorPoints:old.kind===kind?{normal:old.normal,gold:old.gold}:undefined});
     }
     validate(!state.coupons.some(c=>c.source===eventId&&c.usedAt),'この記録で発行した券は使用済みのため、種類は変更できません。');
-    const message='過去のカードの達成や券に影響するため、種類は変更できません。おむつの記録は変更できます。';
+    const message='過去のカードの達成や券に影響するため、種類は変更できません。';
     const cards={normal:copyCard(old.before.normal),gold:copyCard(old.before.gold)}, revised=[];
     for(let i=at;i<events.length;i++){
       const e=events[i], target=i===at, after=events[i+1]?.before||p.cards;
@@ -281,5 +292,5 @@
     validate(obj(b) && b.type===schema && b.version===version && dateOK(b.exportedAt),'このアプリのバックアップJSONをえらんでください。');
     return {at:b.exportedAt,data:sanitizeState(b.data)};
   }
-  return { stateData,defaults,kinds,labels,rewardTypes,presets,max,fetchProfile,profileName,saveProfile,setStamp,rewardFor,points,record,undo,correct,lastEvent,stampEvents,redeem,math,addStamps,parseCardSource,encode,decode };
+  return { stateData,defaults,cardColors,defaultColor,colorOK,fillLegacyCardColors,kinds,labels,rewardTypes,presets,max,fetchProfile,profileName,saveProfile,setStamp,rewardFor,points,record,undo,correct,lastEvent,stampEvents,redeem,math,addStamps,parseCardSource,encode,decode };
 });
