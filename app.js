@@ -5,6 +5,7 @@
   const toastEl=document.querySelector('#toast'), parentMenu=document.querySelector('#parent-menu');
   let stampCheck=false, theme='lavender', historyLimit=40;
   const themes={lavender:'ラベンダー',mint:'ミント',sky:'そらいろ',peach:'ピーチ'};
+  const themeMoods={lavender:'やわらかい紫',mint:'すっきり青緑',sky:'さわやかな青',peach:'あたたかい桃色'};
   const setTheme=t=>{theme=Object.hasOwn(themes,t)?t:'lavender';document.documentElement.dataset.theme=theme;};
   let db, state=D.stateData(), view='card', mode=null, working=false, gate=null, focusBefore=null, toastTimer, ready=false;
   const esc=s=>String(s).replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
@@ -209,8 +210,11 @@
       fields.querySelector('input').required=on && (part==='reward'||gold);
     }
   }
+  function themePicker(){
+    return '<fieldset class="theme-picker"><legend>テーマカラー</legend><div class="theme-options">'+Object.entries(themes).map(([value,name])=>'<label class="theme-option"><input type="radio" name="theme" value="'+value+'"'+(value===theme?' checked':'')+'><span class="theme-label"><span class="theme-swatch" data-palette="'+value+'" aria-hidden="true"></span><span class="theme-copy"><strong>'+name+'</strong><small>'+themeMoods[value]+'</small></span></span></label>').join('')+'</div></fieldset>';
+  }
   function devicePanel(){
-    modal('device','この端末の設定','<form id="device-form" class="card-form"><label><span>テーマカラー</span><select name="theme">'+options(themes,theme)+'</select></label><label class="check"><input type="checkbox" name="stampCheck"'+(stampCheck?' checked':'')+'><span>スタンプを押す前に計算する</span></label><p class="muted">この端末の全カードに共通。オフにすると、スタンプを記録するときだけ計算を省きます。設定・ごほうび券の使用・記録の修正では、引き続き計算が必要です。</p><button type="submit" class="button primary full">保存する</button></form><div class="reset-tools">'+act('backup','バックアップを保存','button secondary full')+act('clear-start','この端末のデータを全クリア','text-button danger')+'</div>');
+    modal('device','この端末の設定','<form id="device-form" class="card-form">'+themePicker()+'<label class="check"><input type="checkbox" name="stampCheck"'+(stampCheck?' checked':'')+'><span>スタンプを押す前に計算する</span></label><p class="muted">この端末の全カードに共通。オフにすると、スタンプを記録するときだけ計算を省きます。設定・ごほうび券の使用・記録の修正では、引き続き計算が必要です。</p><button type="submit" class="button primary full">保存する</button></form><div class="reset-tools">'+act('backup','バックアップを保存','button secondary full')+act('clear-start','この端末のデータを全クリア','text-button danger')+'</div>');
   }
   function compose(id) {
     const p=id?D.fetchProfile(state,id):D.defaults();
