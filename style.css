@@ -232,3 +232,17 @@ form label small{font-weight:600;font-size:.75rem;color:var(--muted)}
 .ticket-stub{position:absolute;right:0;top:0;bottom:0;transform-origin:left center;width:44px;display:grid;place-items:center;border-left:2px dashed #8c71a2;background:#e9dff0;color:#5d4775;border-radius:0 12px 12px 0;animation:tear-stub .65s ease-out both}
 @keyframes tear-stub{0%{transform:translate(0,0);opacity:1}40%{transform:translate(6px,3px) rotate(8deg);opacity:1}100%{transform:translate(17px,22px) rotate(22deg);opacity:0}}
 @media(prefers-reduced-motion:reduce){.ticket-stub{display:none}}
+
+/* A quick, one-shot motion on successfully saved new stamps only. */
+.party-stamp{display:inline-grid;place-items:center;vertical-align:middle;width:1.15em;height:1.15em}
+.party-stamp .art-emoji{font-size:.9em}
+.party-stamp .stamp-art{width:100%;height:100%}
+@media(prefers-reduced-motion:no-preference){
+  .stamp-press{animation:stamp-press 238ms cubic-bezier(.22,.65,.32,1) var(--stamp-press-delay,0ms) both;transform-origin:50% 70%}
+}
+@keyframes stamp-press{
+  0%{transform:translateY(-32%) scale(1.18);opacity:.42}
+  46%{transform:translateY(6%) scale(1.16,.75);opacity:1}
+  72%{transform:translateY(-3%) scale(.98,1.07);opacity:1}
+  100%{transform:translateY(0) scale(1);opacity:1}
+}

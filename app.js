@@ -241,7 +241,18 @@
     const visitArt='<details class="form-detail"><summary>この回の スタンプ <span class="chosen-art" id="visit-art">'+stampIcon(stamp)+'<span>'+esc(stampName(stamp))+'</span></span></summary><fieldset class="detail-body"><legend class="visually-hidden">この回の スタンプ</legend>'+stampChoices({...p,stamp},false,'visitStamp')+'</fieldset></details>';
     modal('record',old?'記録を修正':'今回のトイレの記録','<p class="form-kid">'+esc(D.profileName(state,p))+'の記録'+(old?'　'+esc(fullDate.format(new Date(old.at))):'')+'</p><form id="record-form" data-profile="'+esc(profileId)+'" data-event="'+esc(old?.id||'')+'"><fieldset><legend class="visually-hidden">記録の種類</legend><div class="record-choices">'+buttons+'</div></fieldset>'+(old?'':visitArt)+'<label class="check" id="diaper-check"'+(!selected||selected==='sit'?' hidden':'')+'><input type="checkbox" name="diaper"'+(old?.diaper&&selected&&selected!=='sit'?' checked':'')+'><span>おむつを1枚節約できた<small>該当する場合のみチェック</small></span></label><button type="submit" class="button primary full">'+(old?'記録を修正する':'スタンプを押す')+'</button></form>'+(old&&D.lastEvent(state,profileId)?.id===old.id?act('undo-ask','この記録を取り消す','text-button danger',old.id):'')+(!old&&D.lastEvent(state,profileId)?act('fix-inside','同じ回の最後の記録を修正','text-button'):'') );
   }
-  function complete(result) {
+  function playStampPress(arts) {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    arts.forEach((art,i)=>{
+      art.style.setProperty('--stamp-press-delay',Math.min(i,2)*22+'ms');
+      art.classList.add('stamp-press');
+      art.addEventListener('animationend',()=>{
+        art.classList.remove('stamp-press');
+        art.style.removeProperty('--stamp-press-delay');
+      },{once:true});
+    });
+  }
+  function complete(result,fresh=false) {
     const e=result.event;
     view=result.made.length?'wallet':'card';
     render();
@@ -249,8 +260,17 @@
       const tickets=result.made.map(t=>'<span>'+D.rewardTypes[t.type].icon+' '+esc(t.name)+'</span>').join('');
       const cardName=result.finished.length===2?'ふたつの カード':result.finished[0]==='gold'?'うんちの とくべつカード':'カード';
       const rewards=tickets?'<p class="party-copy">ごほうびけんを もらったよ！</p><div class="party-rewards">'+tickets+'</div>':'';
-      modal('party','おめでとう！','<div class="party" aria-hidden="true">✨ 🎉 ✨</div><p class="party-copy">'+cardName+'が いっぱいに なったよ！</p>'+rewards+act('close',tickets?'ごほうびけんを みる':'カードに もどる','button primary full'));
-    } else { close(); showToast('できた！ '+(e.normal?e.normal+'こ':'')+(e.gold?(e.normal?' ＋ ':'')+'うんちカード '+e.gold+'こ':'')+' おしたよ'); }
+      const stamp=fresh?'<span class="party-stamp">'+stampIcon(e.stamp)+'</span>':'';
+      modal('party','おめでとう！','<div class="party" aria-hidden="true">✨ 🎉 '+(stamp||'✨')+'</div><p class="party-copy">'+cardName+'が いっぱいに なったよ！</p>'+rewards+act('close',tickets?'ごほうびけんを みる':'カードに もどる','button primary full'));
+      if (fresh) playStampPress(dialogContent.querySelectorAll('.party-stamp > *'));
+    } else {
+      close();
+      if (fresh) {
+        const arts=Array.from(content.querySelectorAll('.stamp-detail')).filter(button=>button.dataset.id===e.id).map(button=>button.firstElementChild).filter(Boolean);
+        playStampPress(arts);
+      }
+      showToast('できた！ '+(e.normal?e.normal+'こ':'')+(e.gold?(e.normal?' ＋ ':'')+'うんちカード '+e.gold+'こ':'')+' おしたよ');
+    }
   }
   function saveJSON(json, name) {
     const b=new Blob([json],{type:'application/json'});
@@ -409,7 +429,7 @@
       changed(s=>D.saveProfile(s,form.dataset.id||null,data),()=>{view='card';render();close();showToast('カードを保存しました。');});
     } else if (form.id==='record-form' && mode==='record') {
       const kind=String(f.get('kind')), diaper=f.has('diaper'), id=form.dataset.profile, previous=form.dataset.event, stamp=previous?undefined:String(f.get('visitStamp'));
-      const save=()=>changed(s=>previous?D.correct(s,id,previous,kind,diaper):D.record(s,id,kind,diaper,{stamp}),previous?(r)=>{if(r.finished.length)complete(r);else{close();showToast('記録を修正しました。');}}:complete);
+      const save=()=>changed(s=>previous?D.correct(s,id,previous,kind,diaper):D.record(s,id,kind,diaper,{stamp}),previous?(r)=>{if(r.finished.length)complete(r);else{close();showToast('記録を修正しました。');}}:r=>complete(r,true));
       if(!previous && stampCheck)ask(save);else save();
     }
   });
