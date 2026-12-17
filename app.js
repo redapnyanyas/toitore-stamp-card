@@ -100,7 +100,7 @@
     const p=profile();
     parentMenu.hidden=!p;
     if (!p) {
-      content.innerHTML='<section class="onboarding"><div class="start-art" aria-hidden="true"><span>✦</span><img src="./icons/icon-192.png" alt="" width="150" height="150"><span>✧</span></div><p class="eyebrow">保護者の方へ</p><h1>トイレで「できた！」<br>スタンプを あつめよう</h1><p>お子さんの名前とごほうびを登録して、<br>スタンプカードを作りましょう。</p>'+act('first','カードを作る','button primary large')+act('install','ホーム画面への追加方法','text-button')+act('restore-start','バックアップを読み込む','text-button')+'<p class="start-note">ログインはいりません。記録はこの端末でだけ見られます。</p></section>';
+      content.innerHTML='<section class="onboarding"><div class="start-art" aria-hidden="true"><span>✦</span><img src="./icons/sticker-card-192.png" alt="" width="150" height="150"><span>✧</span></div><p class="eyebrow">保護者の方へ</p><h1>トイレで「できた！」<br>スタンプを あつめよう</h1><p>お子さんの名前とごほうびを登録して、<br>スタンプカードを作りましょう。</p>'+act('first','カードを作る','button primary large')+act('install','ホーム画面への追加方法','text-button')+act('restore-start','バックアップを読み込む','text-button')+'<p class="start-note">ログインはいりません。記録はこの端末でだけ見られます。</p></section>';
       return;
     }
     const pills=state.profiles.map((s,i)=>'<button class="profile-pill" type="button" data-act="pick-profile" data-id="'+esc(s.id)+'" aria-pressed="'+(p.id===s.id)+'"><span class="profile-dot tone-'+(i%4)+'" aria-hidden="true"></span><span>'+esc(s.name)+'</span></button>').join('');

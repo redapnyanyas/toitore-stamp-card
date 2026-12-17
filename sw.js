@@ -1,8 +1,8 @@
 'use strict';
 const scope=self.registration.scope;
 const prefix='toitore-shell:'+scope+':';
-const cacheName=prefix+'v0.1.3';
-const files=['./','./index.html','./style.css','./domain.js','./app.js','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png','./icons/maskable-512.png','./icons/apple-touch.png',
+const cacheName=prefix+'v0.1.4';
+const files=['./','./index.html','./style.css','./domain.js','./app.js','./manifest.webmanifest','./icons/sticker-card-192.png','./icons/sticker-card-512.png','./icons/sticker-card-maskable-512.png','./icons/sticker-card-apple-180.png',
   './asobi-stamps/shape-heart.svg',
   './asobi-stamps/shape-star.svg',
   './asobi-stamps/shape-flower.svg',
