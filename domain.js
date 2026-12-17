@@ -9,16 +9,18 @@
   const kinds = ['sit', 'pee', 'poo', 'both'];
   const labels = { sit: 'すわれた', pee: 'おしっこ', poo: 'うんち', both: 'おしっことうんち' };
   const rewardTypes = {
-    snack: { icon: '🍪', name: 'おかし' }, fruit: { icon: '🍓', name: 'フルーツ' },
-    meal: { icon: '🍙', name: 'ごはん' }, outing: { icon: '🎡', name: 'おでかけ' },
-    toy: { icon: '🧸', name: 'おもちゃ' }
+    snack: { art: 'biscuit.webp', name: 'おかし' }, fruit: { art: 'strawberry.webp', name: 'フルーツ' },
+    meal: { art: 'onigiri.webp', name: 'ごはん' }, outing: { art: 'travel.webp', name: 'おでかけ' },
+    toy: { art: 'teddy.webp', name: 'おもちゃ' }
   };
+  // Keep legacy IDs stable for saved marks, avatars and backups.
   const presets = {
-    star: { icon: '⭐', name: 'ほし' }, heart: { icon: '💗', name: 'ハート' },
-    flower: { icon: '🌷', name: 'チューリップ' }, train: { icon: '🚆', name: 'でんしゃ' },
-    car: { icon: '🚗', name: 'くるま' }, dinosaur: { icon: '🦖', name: 'きょうりゅう' },
-    apple: { icon: '🍎', name: 'りんご' }, rabbit: { icon: '🐰', name: 'うさぎ' },
-    rainbow: { icon: '🌈', name: 'にじ' }
+    star: { art: 'asobi-stamps/shape-star.svg', ink: true, name: 'ほし' },
+    heart: { art: 'asobi-stamps/shape-heart.svg', ink: true, name: 'ハート' },
+    flower: { art: 'picture-icons/tulip.webp', name: 'チューリップ' }, train: { art: 'picture-icons/train.webp', name: 'でんしゃ' },
+    car: { art: 'picture-icons/car.webp', name: 'くるま' }, dinosaur: { art: 'picture-icons/dinosaur.webp', name: 'きょうりゅう' },
+    apple: { art: 'picture-icons/apple.webp', name: 'りんご' }, rabbit: { art: 'picture-icons/rabbit.webp', name: 'うさぎ' },
+    rainbow: { art: 'asobi-stamps/art-rainbow.png', name: 'にじ' }
   };
   Object.assign(presets, {"asobi_shape_heart":{"name":"ハート","group":"shape","art":"asobi-stamps/shape-heart.svg"},"asobi_shape_star":{"name":"ほし","group":"shape","art":"asobi-stamps/shape-star.svg"},"asobi_shape_flower":{"name":"はな","group":"shape","art":"asobi-stamps/shape-flower.svg"},"asobi_shape_moon":{"name":"みかづき","group":"shape","art":"asobi-stamps/shape-moon.svg"},"asobi_shape_leaf":{"name":"はっぱ","group":"shape","art":"asobi-stamps/shape-leaf.svg"},"asobi_shape_snow":{"name":"ゆき","group":"shape","art":"asobi-stamps/shape-snow.svg"},"asobi_shape_cloud":{"name":"くも","group":"shape","art":"asobi-stamps/shape-cloud.svg"},"asobi_shape_sun":{"name":"たいよう","group":"shape","art":"asobi-stamps/shape-sun.svg"},"asobi_shape_sparkle":{"name":"キラキラ","group":"shape","art":"asobi-stamps/shape-sparkle.svg"},"asobi_shape_fire":{"name":"ほのお","group":"shape","art":"asobi-stamps/shape-fire.svg"},"asobi_shape_house":{"name":"おうち","group":"shape","art":"asobi-stamps/shape-house.svg"},"asobi_shape_cat":{"name":"ねこ","group":"shape","art":"asobi-stamps/shape-cat.png","mask":true},"asobi_shape_rabbit":{"name":"うさぎ","group":"shape","art":"asobi-stamps/shape-rabbit.png","mask":true},"asobi_shape_bow":{"name":"りぼん","group":"shape","art":"asobi-stamps/shape-bow.png","mask":true},"asobi_shape_plane":{"name":"ひこうき","group":"shape","art":"asobi-stamps/shape-plane.png","mask":true},"asobi_shape_triceratops":{"name":"トリケラトプス","group":"shape","art":"asobi-stamps/shape-triceratops.png","mask":true},"asobi_shape_longneck":{"name":"ブラキオサウルス","group":"shape","art":"asobi-stamps/shape-longneck.png","mask":true},"asobi_shape_trex":{"name":"ティラノサウルス","group":"shape","art":"asobi-stamps/shape-trex.png","mask":true},"asobi_art_police":{"name":"パトカー","group":"illustration","art":"asobi-stamps/art-police.png"},"asobi_art_ambulance":{"name":"きゅうきゅうしゃ","group":"illustration","art":"asobi-stamps/art-ambulance.png"},"asobi_art_firetruck":{"name":"しょうぼうしゃ","group":"illustration","art":"asobi-stamps/art-firetruck.png"},"asobi_art_rainbow":{"name":"にじ","group":"illustration","art":"asobi-stamps/art-rainbow.png"},"asobi_art_rocket":{"name":"ロケット","group":"illustration","art":"asobi-stamps/art-rocket.png"},"asobi_art_cake":{"name":"ケーキ","group":"illustration","art":"asobi-stamps/art-cake.png"},"asobi_art_penguin":{"name":"ペンギン","group":"illustration","art":"asobi-stamps/art-penguin.png"},"asobi_art_cherry":{"name":"さくらんぼ","group":"illustration","art":"asobi-stamps/art-cherry.png"},"asobi_art_strawberry":{"name":"いちご","group":"illustration","art":"asobi-stamps/art-strawberry.png"}});
   const max = { profiles: 12, events: 50000, coupons: 10000, stamps: 120, cardFile: 64 * 1024 * 1024, backupFile: 64 * 1024 * 1024 };

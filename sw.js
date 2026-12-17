@@ -2,7 +2,7 @@
 const scope=self.registration.scope;
 const prefix='toitore-shell:'+scope+':';
 // A distinct URL avoids promoting old HTTP-cached JS into a new offline shell.
-const revision='v0.1.14';
+const revision='v0.1.15';
 const cacheName=prefix+revision;
 const versioned=path=>path+'?v='+revision;
 const appPage=versioned('./index.html');
@@ -33,7 +33,32 @@ const files=[appPage,versioned('./style.css'),versioned('./domain.js'),versioned
   './asobi-stamps/art-cake.png',
   './asobi-stamps/art-penguin.png',
   './asobi-stamps/art-cherry.png',
-  './asobi-stamps/art-strawberry.png'];
+  './asobi-stamps/art-strawberry.png',
+  './picture-icons/apple.webp',
+  './picture-icons/balloons.webp',
+  './picture-icons/biscuit.webp',
+  './picture-icons/book.webp',
+  './picture-icons/car.webp',
+  './picture-icons/chair.webp',
+  './picture-icons/dinosaur.webp',
+  './picture-icons/gift.webp',
+  './picture-icons/onigiri.webp',
+  './picture-icons/poop.webp',
+  './picture-icons/rabbit.webp',
+  './picture-icons/settings.svg',
+  './picture-icons/strawberry.webp',
+  './picture-icons/teddy.webp',
+  './picture-icons/ticket.svg',
+  './picture-icons/toilet.svg',
+  './picture-icons/train.webp',
+  './picture-icons/travel.webp',
+  './picture-icons/tulip.webp',
+  './picture-icons/water.webp',
+  './reward-art/snack.webp',
+  './reward-art/fruit.webp',
+  './reward-art/meal.webp',
+  './reward-art/outing.webp',
+  './reward-art/toy.webp'];
 self.addEventListener('install',event=>{
   event.waitUntil(caches.open(cacheName).then(cache=>cache.addAll(files.map(path=>new Request(new URL(path,scope),{cache:'reload'})))).then(()=>self.skipWaiting()));
 });
