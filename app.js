@@ -3,7 +3,7 @@
   const D=window.Toitore;
   const content=document.querySelector('#content'), dialog=document.querySelector('#dialog'), dialogContent=document.querySelector('#dialog-content');
   const toastEl=document.querySelector('#toast'), parentMenu=document.querySelector('#parent-menu');
-  let stampCheck=false, legacyTheme, historyLimit=40;
+  let stampCheck=false, legacyTheme, historyLimit=40, pendingStamp=null;
   const cardColor=c=>D.colorOK(c)?c:D.defaultColor;
   let db, state=D.stateData(), view='card', mode=null, working=false, gate=null, focusBefore=null, toastTimer, ready=false;
   const esc=s=>String(s).replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
@@ -16,12 +16,13 @@
   const stampIcon=(id)=>{
     if (Object.hasOwn(D.presets,id)){
       const a=D.presets[id];
-      if(a.art) return '<img class="stamp-art'+(a.mask?' stamp-mask':'')+'" alt="" src="./'+esc(a.art)+'" width="40" height="40" draggable="false">';
-      return '<span class="art-emoji" aria-hidden="true">'+a.icon+'</span>';
+      if(a.group==='shape' && a.art) return '<span class="stamp-art stamp-ink" data-ink-art="'+esc(a.art.split('/').at(-1))+'" aria-hidden="true"></span>';
+      if(a.art) return '<img class="stamp-art stamp-framed" alt="" src="./'+esc(a.art)+'" width="40" height="40" draggable="false">';
+      return '<span class="art-emoji stamp-framed" aria-hidden="true">'+a.icon+'</span>';
     }
     const s=state.stamps.find(x=>x.id===id);
-    if (!s) return '<span class="art-emoji" aria-hidden="true">⭐</span>';
-    return '<img class="stamp-art" alt="" src="'+esc(s.value)+'" width="40" height="40" draggable="false">';
+    if (!s) return '<span class="art-emoji stamp-framed" aria-hidden="true">⭐</span>';
+    return '<img class="stamp-art stamp-framed" alt="" src="'+esc(s.value)+'" width="40" height="40" draggable="false">';
   };
   function showToast(text,error=false) {
     const message=dialog.open && dialogContent.querySelector('.dialog-message');
@@ -91,13 +92,13 @@
       tx.onabort=tx.onerror=()=>reject(failed || tx.error || Error('記録を保存できませんでした。'));
     });
   }
-  async function changed(edit,next) {
+  async function changed(edit,next,onError) {
     if (working || !ready) return;
     working=true;
     const controls=Array.from(dialogContent.querySelectorAll('button, input, select')).filter(x=>!x.disabled);
     controls.forEach(e=>{e.disabled=true;});
-    try { const result=await writeDB(edit); render(); if (next) next(result); }
-    catch(e) { showToast(e.message || '保存できませんでした。',true); }
+    try { const result=await writeDB(edit); if(pendingStamp && pendingStamp.profile!==state.active)pendingStamp=null; render(); if (next) next(result); }
+    catch(e) { if(onError)onError();showToast(e.message || '保存できませんでした。',true); }
     finally { working=false; controls.forEach(e=>{e.disabled=false;}); }
   }
   function stampGrid(p,pile) {
@@ -106,10 +107,15 @@
     const next=paused?'いまは おやすみちゅう':'あと <strong>'+empty+'</strong> こで '+(reward?'ごほうびけん':'かんせい');
     const rewardHTML=reward?'<div class="card-bottom"><span aria-hidden="true">'+D.rewardTypes[reward.type].icon+'</span><span><small>ごほうび</small> '+esc(reward.name)+'</span></div>':'';
     const links=D.stampEvents(state,p.id,pile);
+    const pending=pendingStamp?.profile===p.id && pendingStamp.pile===pile && pendingStamp.position===c.marks.length?pendingStamp:null;
+    const prompt=pending?'<div class="stamp-ready"><p role="status" id="stamp-instruction">ここを おしてね！</p>'+act('cancel-stamp','やめる','mini-button')+'</div>':'';
+    const emptyMark=i=>i===c.marks.length && pending
+      ? '<li class="mark next stamp-target"><button type="button" data-act="place-stamp" data-id="'+pile+'" aria-label="'+(i+1)+'ばんに スタンプを おす" aria-describedby="stamp-instruction">'+stampIcon(pending.stamp)+'<span class="stamp-place-label" aria-hidden="true">ここ</span></button></li>'
+      : '<li class="mark empty'+(i===c.marks.length?' next':'')+'" aria-hidden="true"><span>'+(i+1)+'</span></li>';
     const marks=Array.from({length:c.goal},(_,i)=>i<c.marks.length
-      ? '<li class="mark filled">'+(links[i]?'<button type="button" class="stamp-detail" data-act="stamp-detail" data-id="'+esc(links[i])+'" aria-label="'+(i+1)+'ばんの スタンプの きろく">'+stampIcon(c.marks[i])+'</button>':stampIcon(c.marks[i]))+'</li>'
-      : '<li class="mark empty'+(i===c.marks.length?' next':'')+'" aria-hidden="true"><span>'+(i+1)+'</span></li>').join('');
-    return '<section class="stamp-card'+(isGold?' gold-card':'')+'"><div class="card-heading"><div class="eyebrow">'+(isGold?'✦ とくべつ':'✦ スタンプカード')+'</div><span class="board-count">'+c.marks.length+' / '+c.goal+'</span><h2>'+(isGold?'うんちの とくべつカード':'できた！を あつめよう')+'</h2><p>'+next+'</p></div><ol class="stamp-grid" aria-label="'+c.goal+'こちゅう '+c.marks.length+'こ">'+marks+'</ol>'+rewardHTML+'</section>';
+      ? '<li class="mark filled">'+(links[i]?'<button type="button" class="stamp-detail" data-act="stamp-detail" data-id="'+esc(links[i])+'" aria-label="'+(i+1)+'ばんの スタンプの きろく"'+(pendingStamp?' disabled':'')+'>'+stampIcon(c.marks[i])+'</button>':stampIcon(c.marks[i]))+'</li>'
+      : emptyMark(i)).join('');
+    return '<section class="stamp-card'+(isGold?' gold-card':'')+'"><div class="card-heading"><div class="eyebrow">'+(isGold?'✦ とくべつ':'✦ スタンプカード')+'</div><span class="board-count">'+c.marks.length+' / '+c.goal+'</span><h2>'+(isGold?'うんちの とくべつカード':'できた！を あつめよう')+'</h2><p>'+next+'</p></div>'+prompt+'<ol class="stamp-grid" aria-label="'+c.goal+'こちゅう '+c.marks.length+'こ">'+marks+'</ol>'+rewardHTML+'</section>';
   }
   function tab(name,label,icon) {
     return '<button type="button" data-act="view" data-id="'+name+'" aria-current="'+(view===name?'page':'false')+'"><span aria-hidden="true">'+icon+'</span> '+label+'</button>';
@@ -131,18 +137,20 @@
       const list=state.coupons.filter(x=>x.profile===p.id).reverse();
       const current=list.filter(x=>!x.usedAt), used=list.filter(x=>x.usedAt);
       const futureReward=D.rewardFor(p,'normal') || (p.poo==='gold' && D.rewardFor(p,'gold'));
-      content.innerHTML=profileArea+heading+tabs+'<section class="panel"><p class="eyebrow">✦ つかえる けん</p><h2>ごほうびけん <span class="count-chip">'+current.length+'まい</span></h2><div class="tickets">'+(current.length?current.map(ticketHTML).join(''):'<p class="muted">'+(futureReward?'カードが いっぱいになると、ここに ごほうびけんが くるよ。':'まだ ごほうびけんは ないよ。')+'</p>')+'</div>'+(used.length?'<details class="used"><summary>つかった けん（'+used.length+'まい）</summary>'+used.map(ticketHTML).join('')+'</details>':'')+'</section>';
+      content.innerHTML=profileArea+heading+tabs+'<section class="panel"><p class="eyebrow">✦ つかえる けん</p><h2>ごほうびけん <span class="count-chip">'+current.length+'まい</span></h2><div class="tickets">'+(current.length?current.map(t=>ticketHTML(t)).join(''):'<p class="muted">'+(futureReward?'カードが いっぱいになると、ここに ごほうびけんが くるよ。':'まだ ごほうびけんは ないよ。')+'</p>')+'</div>'+(used.length?'<details class="used"><summary>つかった けん（'+used.length+'まい）</summary>'+used.map(t=>ticketHTML(t)).join('')+'</details>':'')+'</section>';
     } else if (view==='history') {
       const events=state.events.filter(x=>x.profile===p.id).reverse();
       const success=events.filter(x=>x.kind!=='sit').length;
       content.innerHTML=profileArea+heading+tabs+'<section class="stats" aria-label="いままでの きろく"><div><span>🚽 トイレで でた</span><strong>'+success+'</strong> かい</div></section><section class="panel"><h2>トイレの きろく</h2>'+(events.length?'<ul class="event-list">'+events.slice(0,historyLimit).map((e)=>'<li><span class="event-icon" aria-hidden="true">'+icons[e.kind]+'</span><span><strong>'+D.labels[e.kind]+'</strong><small>'+shortDate(e.at)+'　'+(e.normal?e.normal+'こ':'')+(e.gold?(e.normal?' ＋ ':'')+'うんちカード '+e.gold+'こ':'')+'</small></span>'+act('fix','なおす','mini-button',e.id)+'</li>').join('')+'</ul>'+(events.length>historyLimit?act('more-history','もっと みる','button secondary full'):''):'<p class="muted">まだ きろくは ありません。</p>')+'</section>';
     } else {
-      content.innerHTML=profileArea+heading+tabs+stampGrid(p,'normal')+'<div class="main-action">'+act('stamp','<span aria-hidden="true">✦</span> スタンプを おす','button primary large')+'<small>おとなの ひとと いっしょに</small>'+act('pick-art','<span class="pick-art-icon">'+stampIcon(p.stamp)+'</span><span>えがらを えらぶ</span>','art-pick-button')+'</div>'+((p.poo==='gold' || p.cards.gold.marks.length || p.cards.gold.completed)?stampGrid(p,'gold'):'');
+      content.innerHTML=profileArea+heading+tabs+stampGrid(p,'normal')+(pendingStamp?'':'<div class="main-action">'+act('stamp','<span aria-hidden="true">✦</span> スタンプを おす','button primary large')+'<small>おとなの ひとと いっしょに</small>'+act('pick-art','<span class="pick-art-icon">'+stampIcon(p.stamp)+'</span><span>えがらを えらぶ</span>','art-pick-button')+'</div>')+((p.poo==='gold' || p.cards.gold.marks.length || p.cards.gold.completed)?stampGrid(p,'gold'):'');
     }
   }
   function ticketHTML(t,tearing=false) {
     const status=t.usedAt?'つかった：'+shortDate(t.usedAt):'もらった：'+shortDate(t.issuedAt);
-    return '<article class="ticket'+(t.pile==='gold'?' special':'')+(t.usedAt?' spent':'')+(tearing?' tear-ticket':'')+'"><div class="ticket-art" aria-hidden="true">'+D.rewardTypes[t.type].icon+'</div><div class="reward-info"><small>'+(t.pile==='gold'?'とくべつ ごほうびけん':'ごほうびけん')+'</small><h3>'+esc(t.name)+'</h3><small>'+status+'</small></div>'+(t.usedAt?'<span class="used-stamp">つかった</span>'+(tearing?'<span class="ticket-stub" aria-hidden="true">✓</span>':''):act('use','つかう','mini-button',t.id))+'</article>';
+    const color=cardColor(state.profiles.find(p=>p.id===t.profile)?.color);
+    const stub=t.usedAt && tearing===true?'<span class="ticket-stub" aria-hidden="true">✓</span>':'';
+    return '<div class="ticket-shell'+(t.pile==='gold'?' special':'')+(stub?' tear-ticket':'')+'" data-ticket-color="'+color+'"><article class="ticket'+(t.usedAt?' spent':'')+'"><div class="ticket-art" aria-hidden="true">'+D.rewardTypes[t.type].icon+'</div><div class="reward-info"><small class="ticket-kind">'+(t.pile==='gold'?'とくべつ ごほうびけん':'ごほうびけん')+'</small><h3>'+esc(t.name)+'</h3><small>'+status+'</small></div>'+(t.usedAt?'<span class="used-stamp">つかった</span>':act('use','つかう','mini-button',t.id))+'</article>'+stub+'</div>';
   }
   function modal(which,title,body) {
     mode=which;
@@ -253,7 +261,24 @@
     }).join('');
     const stamp=old?.stamp||p.stamp;
     const visitArt='<details class="form-detail"><summary>この回の スタンプ <span class="chosen-art" id="visit-art">'+stampIcon(stamp)+'<span>'+esc(stampName(stamp))+'</span></span></summary><fieldset class="detail-body"><legend class="visually-hidden">この回の スタンプ</legend>'+stampChoices({...p,stamp})+'</fieldset></details>';
-    modal('record',old?'記録を修正':'今回のトイレの記録','<p class="form-kid">'+esc(D.profileName(state,p))+'の記録'+(old?'　'+esc(fullDate.format(new Date(old.at))):'')+'</p><form id="record-form" data-profile="'+esc(profileId)+'" data-event="'+esc(old?.id||'')+'"><fieldset><legend class="visually-hidden">記録の種類</legend><div class="record-choices">'+buttons+'</div></fieldset>'+(old?'':visitArt)+'<button type="submit" class="button primary full">'+(old?'記録を修正する':'スタンプを押す')+'</button></form>'+(old&&D.lastEvent(state,profileId)?.id===old.id?act('undo-ask','この記録を取り消す','text-button danger',old.id):'')+(!old&&D.lastEvent(state,profileId)?act('fix-inside','同じ回の最後の記録を修正','text-button'):'') );
+    modal('record',old?'記録を修正':'今回のトイレの記録','<p class="form-kid">'+esc(D.profileName(state,p))+'の記録'+(old?'　'+esc(fullDate.format(new Date(old.at))):'')+'</p><form id="record-form" data-profile="'+esc(profileId)+'" data-event="'+esc(old?.id||'')+'"><fieldset><legend class="visually-hidden">記録の種類</legend><div class="record-choices">'+buttons+'</div></fieldset>'+(old?'':visitArt)+'<button type="submit" class="button primary full">'+(old?'記録を修正する':'この スタンプに する')+'</button></form>'+(old&&D.lastEvent(state,profileId)?.id===old.id?act('undo-ask','この記録を取り消す','text-button danger',old.id):'')+(!old&&D.lastEvent(state,profileId)?act('fix-inside','同じ回の最後の記録を修正','text-button'):'') );
+  }
+  function prepareStamp(id,kind,stamp) {
+    const p=profile();
+    if (!p || p.id!==id) return;
+    const points=D.points(p,kind), pile=points.normal?'normal':points.gold?'gold':null;
+    if (!pile) {showToast('この種類は現在の設定では記録できません。',true);return;}
+    pendingStamp={profile:id,kind,stamp,pile,position:p.cards[pile].marks.length,completed:p.cards[pile].completed};
+    clearTimeout(toastTimer);
+    toastEl.hidden=true;
+    view='card';
+    render();
+    const target=content.querySelector('[data-act="place-stamp"]');
+    if (!target) {pendingStamp=null;render();return;}
+    focusBefore=target;
+    close();
+    target.focus({preventScroll:true});
+    target.scrollIntoView({block:'nearest',inline:'nearest'});
   }
   function playStampPress(arts) {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -271,11 +296,11 @@
     view=result.made.length?'wallet':'card';
     render();
     if (result.finished.length) {
-      const tickets=result.made.map(t=>'<span>'+D.rewardTypes[t.type].icon+' '+esc(t.name)+'</span>').join('');
+      const tickets=result.made.map(t=>'<span'+(t.pile==='gold'?' class="special"':'')+'>'+D.rewardTypes[t.type].icon+' '+esc(t.name)+'</span>').join('');
       const cardName=result.finished.length===2?'ふたつの カード':result.finished[0]==='gold'?'うんちの とくべつカード':'カード';
       const rewards=tickets?'<p class="party-copy">ごほうびけんを もらったよ！</p><div class="party-rewards">'+tickets+'</div>':'';
       const stamp=fresh?'<span class="party-stamp">'+stampIcon(e.stamp)+'</span>':'';
-      modal('party','おめでとう！','<div class="party" aria-hidden="true">✨ 🎉 '+(stamp||'✨')+'</div><p class="party-copy">'+cardName+'が いっぱいに なったよ！</p>'+rewards+act('close',tickets?'ごほうびけんを みる':'カードに もどる','button primary full'));
+      modal('party','おめでとう！','<div class="party" aria-hidden="true"><span class="party-confetti">✨ 🎉</span> '+(stamp||'✨')+'</div><p class="party-copy">'+cardName+'が いっぱいに なったよ！</p>'+rewards+act('close',tickets?'ごほうびけんを みる':'カードに もどる','button primary full'));
       if (fresh) playStampPress(dialogContent.querySelectorAll('.party-stamp > *'));
     } else {
       close();
@@ -368,19 +393,42 @@
         });
         break;
       }
-      case 'parent': ask(parentPanel);break;
+      case 'parent': if(pendingStamp){pendingStamp=null;render();}ask(parentPanel);break;
       case 'first': compose(null);break;
-      case 'add': ask(()=>compose(null));break;
+      case 'add': if(pendingStamp){pendingStamp=null;render();}ask(()=>compose(null));break;
       case 'add-open': compose(null);break;
       case 'edit-open': if (p) compose(p.id);break;
       case 'device-open': if(mode==='parent')devicePanel();break;
-      case 'view': if (['card','wallet','history'].includes(id)){view=id;render();content.querySelector('[aria-current="page"]')?.focus({preventScroll:true});}break;
-      case 'pick-profile': if (p && p.id!==id) changed(s=>{D.fetchProfile(s,id);s.active=id;},()=>{ view='card';render();content.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});});break;
-      case 'stamp': if(p)recordPanel(p.id);break;
+      case 'view': if (['card','wallet','history'].includes(id)){pendingStamp=null;view=id;render();content.querySelector('[aria-current="page"]')?.focus({preventScroll:true});}break;
+      case 'pick-profile': if (p && p.id!==id) changed(s=>{D.fetchProfile(s,id);s.active=id;},()=>{ pendingStamp=null;view='card';render();content.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});});break;
+      case 'stamp': if(p&&!pendingStamp)recordPanel(p.id);break;
+      case 'cancel-stamp':
+        if(pendingStamp){
+          pendingStamp=null;render();
+          const main=content.querySelector('[data-act="stamp"]');
+          main?.focus({preventScroll:true});
+          main?.scrollIntoView({block:'nearest',inline:'nearest'});
+        }
+        break;
+      case 'place-stamp': {
+        const q=pendingStamp;
+        if(!q || !p || q.profile!==p.id || q.pile!==id)break;
+        pendingStamp=null;
+        const target=content.querySelector('[data-act="place-stamp"]');
+        if(target)target.disabled=true;
+        changed(s=>{
+          const latest=s.profiles.find(x=>x.id===q.profile);
+          const c=latest?.cards[q.pile];
+          if(s.active!==q.profile || !c || c.marks.length!==q.position || c.completed!==q.completed || !D.points(latest,q.kind)[q.pile])
+            throw Error('カードが変わりました。開き直してから、もう一度おしてください。');
+          return D.record(s,q.profile,q.kind,false,{stamp:q.stamp});
+        },r=>complete(r,true),render);
+        break;
+      }
       case 'more-history': if(view==='history'){historyLimit+=40;render();}break;
       case 'stamp-detail': {
         const e=p&&state.events.find(x=>x.profile===p.id&&x.id===id);
-        if(e)modal('stamp-detail','スタンプの きろく','<p class="use-title"><span aria-hidden="true">'+icons[e.kind]+'</span> '+esc(D.labels[e.kind])+'</p><p><time datetime="'+esc(e.at)+'">'+esc(fullDate.format(new Date(e.at)))+'</time></p>');
+        if(e&&!pendingStamp)modal('stamp-detail','スタンプの きろく','<p class="use-title"><span aria-hidden="true">'+icons[e.kind]+'</span> '+esc(D.labels[e.kind])+'</p><p><time datetime="'+esc(e.at)+'">'+esc(fullDate.format(new Date(e.at)))+'</time></p>');
         break;
       }
       case 'fix': if(p) ask(()=>{const e=state.events.find(x=>x.profile===p.id&&x.id===id);if(e)recordPanel(p.id,e);else{close();showToast('記録が見つかりません。',true);}});break;
@@ -444,10 +492,13 @@
       changed(s=>D.saveProfile(s,id,{...data,stamp:id?D.fetchProfile(s,id).stamp:D.defaults().stamp}),()=>{view='card';render();close();showToast('カードを保存しました。');});
     } else if (form.id==='record-form' && mode==='record') {
       const kind=String(f.get('kind')), id=form.dataset.profile, previous=form.dataset.event, stamp=previous?undefined:String(f.get('visitStamp'));
-      const save=()=>changed(s=>previous
-        ?D.correct(s,id,previous,kind,s.events.find(x=>x.id===previous&&x.profile===id)?.diaper===true)
-        :D.record(s,id,kind,false,{stamp}),previous?(r)=>{if(r.finished.length)complete(r);else{close();showToast('記録を修正しました。');}}:r=>complete(r,true));
-      if(!previous && stampCheck)ask(save);else save();
+      if(previous){
+        changed(s=>D.correct(s,id,previous,kind,s.events.find(x=>x.id===previous&&x.profile===id)?.diaper===true),
+          r=>{if(r.finished.length)complete(r);else{close();showToast('記録を修正しました。');}});
+      }else{
+        const prepare=()=>prepareStamp(id,kind,stamp);
+        if(stampCheck)ask(prepare);else prepare();
+      }
     }
   });
   document.addEventListener('change',e=>{
