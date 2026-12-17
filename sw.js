@@ -1,8 +1,35 @@
 'use strict';
 const scope=self.registration.scope;
 const prefix='toitore-shell:'+scope+':';
-const cacheName=prefix+'v0.1.1';
-const files=['./','./index.html','./style.css','./domain.js','./app.js','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png','./icons/maskable-512.png','./icons/apple-touch.png'];
+const cacheName=prefix+'v0.1.2';
+const files=['./','./index.html','./style.css','./domain.js','./app.js','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png','./icons/maskable-512.png','./icons/apple-touch.png',
+  './asobi-stamps/shape-heart.svg',
+  './asobi-stamps/shape-star.svg',
+  './asobi-stamps/shape-flower.svg',
+  './asobi-stamps/shape-moon.svg',
+  './asobi-stamps/shape-leaf.svg',
+  './asobi-stamps/shape-snow.svg',
+  './asobi-stamps/shape-cloud.svg',
+  './asobi-stamps/shape-sun.svg',
+  './asobi-stamps/shape-sparkle.svg',
+  './asobi-stamps/shape-fire.svg',
+  './asobi-stamps/shape-house.svg',
+  './asobi-stamps/shape-cat.png',
+  './asobi-stamps/shape-rabbit.png',
+  './asobi-stamps/shape-bow.png',
+  './asobi-stamps/shape-plane.png',
+  './asobi-stamps/shape-triceratops.png',
+  './asobi-stamps/shape-longneck.png',
+  './asobi-stamps/shape-trex.png',
+  './asobi-stamps/art-police.png',
+  './asobi-stamps/art-ambulance.png',
+  './asobi-stamps/art-firetruck.png',
+  './asobi-stamps/art-rainbow.png',
+  './asobi-stamps/art-rocket.png',
+  './asobi-stamps/art-cake.png',
+  './asobi-stamps/art-penguin.png',
+  './asobi-stamps/art-cherry.png',
+  './asobi-stamps/art-strawberry.png'];
 self.addEventListener('install',event=>{
   event.waitUntil(caches.open(cacheName).then(cache=>cache.addAll(files)).then(()=>self.skipWaiting()));
 });

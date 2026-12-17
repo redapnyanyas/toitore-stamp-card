@@ -12,7 +12,11 @@
   const shortDate=v=>date.format(new Date(v));
   const icons={sit:'🪑',pee:'💧',poo:'💩',both:'💧 ＋ 💩'};
   const stampIcon=(id)=>{
-    if (Object.hasOwn(D.presets,id)) return '<span class="art-emoji" aria-hidden="true">'+D.presets[id].icon+'</span>';
+    if (Object.hasOwn(D.presets,id)){
+      const a=D.presets[id];
+      if(a.art) return '<img class="stamp-art'+(a.mask?' stamp-mask':'')+'" alt="" src="./'+esc(a.art)+'" width="40" height="40" draggable="false">';
+      return '<span class="art-emoji" aria-hidden="true">'+a.icon+'</span>';
+    }
     const s=state.stamps.find(x=>x.id===id);
     if (!s) return '<span class="art-emoji" aria-hidden="true">⭐</span>';
     return '<img class="stamp-art" alt="" src="'+esc(s.value)+'" width="40" height="40" draggable="false">';
@@ -170,8 +174,15 @@
     const p=id?D.fetchProfile(state,id):D.defaults();
     const goals=Object.fromEntries(Array.from({length:21},(_,i)=>[i+10,(i+10)+'こ']));
     const stampName=key=>D.presets[key]?.name || state.stamps.find(t=>t.id===key)?.name || 'ほし';
-    const stamps=[...Object.entries(D.presets).map(([k,t])=>[k,t.name]),...state.stamps.map(t=>[t.id,t.name])];
-    const stampOptions=stamps.map(([k,name])=>'<label class="choice-tile"><input type="radio" required name="stamp" value="'+esc(k)+'"'+(k===p.stamp?' checked':'')+'><span class="choice-tile-face"><span class="tile-icon">'+stampIcon(k)+'</span><span class="tile-name">'+esc(name)+'</span></span></label>').join('');
+    const groups=[
+      {id:'shape',label:'かたち',stamps:Object.entries(D.presets).filter(([,t])=>t.group==='shape')},
+      {id:'illustration',label:'イラスト',stamps:Object.entries(D.presets).filter(([,t])=>t.group==='illustration')},
+      {id:'classic',label:'これまで',stamps:Object.entries(D.presets).filter(([,t])=>!t.group)},
+      {id:'custom',label:'カスタム',stamps:state.stamps.map(t=>[t.id,t])}
+    ].filter(g=>g.stamps.length);
+    const selectedGroup=groups.find(g=>g.stamps.some(([k])=>k===p.stamp))?.id||'shape';
+    const stampTabs='<div class="stamp-groups" aria-label="スタンプの しゅるい">'+groups.map(g=>'<button type="button" data-act="stamp-group" data-id="'+g.id+'" aria-pressed="'+(g.id===selectedGroup)+'">'+g.label+'</button>').join('')+'</div>';
+    const stampOptions=groups.map(g=>'<div class="stamp-choices" data-stamp-group="'+g.id+'"'+(g.id===selectedGroup?'':' hidden')+'>'+g.stamps.map(([k,t])=>'<label class="choice-tile"><input type="radio" required name="stamp" value="'+esc(k)+'"'+(k===p.stamp?' checked':'')+'><span class="choice-tile-face"><span class="tile-icon">'+stampIcon(k)+'</span><span class="tile-name">'+esc(t.name)+'</span></span></label>').join('')+'</div>').join('');
     function rewardRow(key,reward) {
       const names=Object.fromEntries(Object.entries(D.rewardTypes).map(([k,t])=>[k,t.icon+' '+t.name]));
       return '<div class="form-pair"><label><span>けんの えがら</span><select name="'+key+'Type">'+options(names,reward.type)+'</select></label><label><span>ごほうびの なまえ</span><input name="'+key+'Name" value="'+esc(reward.name)+'" required maxlength="36" autocomplete="off"></label></div>';
@@ -179,7 +190,7 @@
     const name='<label><span>おなまえ <small>（ニックネームでOK）</small></span><input name="name" required maxlength="24" value="'+esc(p.name)+'" placeholder="おなまえ" autocomplete="off"></label>';
     const goal='<label><span>ゴールの かず</span><select name="goal">'+options(goals,p.goal)+'</select></label>';
     const score='<details class="form-detail"'+(p.poo==='gold'?' open':'')+'><summary>トイレの かぞえかた</summary><div class="detail-body"><label><span>うんちの ごほうび</span><select name="poo">'+options({regular:'おしっこと おなじ',bonus:'スタンプ ＋1こ',gold:'ゴールド ＋1こ'},p.poo)+'</select></label><label class="check"><input type="checkbox" name="sit"'+(p.sit?' checked':'')+'><span>「すわれた」も かぞえる<small>オン：すわれた1こ、おしっこ2こ。オフ：おしっこ1こ。</small></span></label><fieldset id="gold-settings" class="settings-part gold-settings"'+(p.poo==='gold'?'':' hidden')+'><legend>ゴールドの ごほうび</legend><label><span>ゴールドの ゴール</span><select name="goldGoal">'+options(goals,p.goldGoal)+'</select></label>'+rewardRow('goldReward',p.goldReward)+'</fieldset></div></details>';
-    const art='<details class="form-detail"><summary><span>スタンプの えがら</span><span class="chosen-art" id="chosen-art">'+stampIcon(p.stamp)+'<span>'+esc(stampName(p.stamp))+'</span></span></summary><fieldset class="detail-body"><legend class="visually-hidden">スタンプの えがら</legend><div class="stamp-choices">'+stampOptions+'</div></fieldset></details>';
+    const art='<details class="form-detail"><summary><span>スタンプの えがら</span><span class="chosen-art" id="chosen-art">'+stampIcon(p.stamp)+'<span>'+esc(stampName(p.stamp))+'</span></span></summary><fieldset class="detail-body"><legend class="visually-hidden">スタンプの えがら</legend>'+stampTabs+stampOptions+'</fieldset></details>';
     modal('profile',id?'カードの せってい':'カードを つくる','<form id="profile-form" class="card-form" data-id="'+esc(id||'')+'"><div class="form-pair form-first">'+name+goal+'</div><fieldset class="settings-part base-reward"><legend>ごほうび</legend>'+rewardRow('reward',p.reward)+'</fieldset>'+score+art+(id && p.cards.normal.marks.length?'<p class="muted small">ゴールの変更は、次のカードから有効です。</p>':'')+'<div class="form-submit"><button type="submit" class="button primary full">'+(id?'ほぞんする':'このカードで はじめる')+'</button></div></form>');
     refreshGold(p.poo==='gold');
   }
@@ -265,6 +276,12 @@
     switch(a){
       case 'close': close(); break;
       case 'key': keypad(id); break;
+      case 'stamp-group':
+        if(mode==='profile'){
+          dialogContent.querySelectorAll('[data-stamp-group]').forEach(el=>{el.hidden=el.dataset.stampGroup!==id;});
+          dialogContent.querySelectorAll('[data-act=stamp-group]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.id===id)));
+        }
+        break;
       case 'parent': ask(parentPanel);break;
       case 'first': compose(null);break;
       case 'add': ask(()=>compose(null));break;
