@@ -1,8 +1,12 @@
 'use strict';
 const scope=self.registration.scope;
 const prefix='toitore-shell:'+scope+':';
-const cacheName=prefix+'v0.1.5';
-const files=['./','./index.html','./style.css','./domain.js','./app.js','./manifest.webmanifest','./icons/sticker-card-192.png','./icons/sticker-card-512.png','./icons/sticker-card-maskable-512.png','./icons/sticker-card-apple-180.png',
+// A distinct URL avoids promoting old HTTP-cached JS into a new offline shell.
+const revision='v0.1.6';
+const cacheName=prefix+revision;
+const versioned=path=>path+'?v='+revision;
+const appPage=versioned('./index.html');
+const files=[appPage,versioned('./style.css'),versioned('./domain.js'),versioned('./app.js'),'./manifest.webmanifest','./icons/sticker-card-192.png','./icons/sticker-card-512.png','./icons/sticker-card-maskable-512.png','./icons/sticker-card-apple-180.png',
   './asobi-stamps/shape-heart.svg',
   './asobi-stamps/shape-star.svg',
   './asobi-stamps/shape-flower.svg',
@@ -31,7 +35,7 @@ const files=['./','./index.html','./style.css','./domain.js','./app.js','./manif
   './asobi-stamps/art-cherry.png',
   './asobi-stamps/art-strawberry.png'];
 self.addEventListener('install',event=>{
-  event.waitUntil(caches.open(cacheName).then(cache=>cache.addAll(files)).then(()=>self.skipWaiting()));
+  event.waitUntil(caches.open(cacheName).then(cache=>cache.addAll(files.map(path=>new Request(new URL(path,scope),{cache:'reload'})))).then(()=>self.skipWaiting()));
 });
 self.addEventListener('activate',event=>{
   event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith(prefix)&&k!==cacheName).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));
@@ -43,10 +47,10 @@ self.addEventListener('fetch',event=>{
   if(request.mode==='navigate'){
     event.respondWith(caches.open(cacheName).then(async cache=>{
       if(url.pathname===new URL(scope).pathname||url.pathname===new URL('./index.html',scope).pathname){
-        const shell=await cache.match('./index.html');
+        const shell=await cache.match(appPage);
         if(shell)return shell;
       }
-      return fetch(request).catch(()=>cache.match('./index.html'));
+      return fetch(request).catch(()=>cache.match(appPage));
     }));
     return;
   }
