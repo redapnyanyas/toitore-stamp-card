@@ -191,6 +191,11 @@
   function options(labels,value){
     return Object.keys(labels).map(k=>'<option value="'+esc(k)+'"'+(String(k)===String(value)?' selected':'')+'>'+esc(labels[k])+'</option>').join('');
   }
+  function goalOptions(current){
+    const choices=Object.fromEntries(D.goalChoices.map(n=>[n,n+'こ']));
+    if(!D.goalChoices.includes(current))choices[current]=current+'こ（いまの設定）';
+    return options(choices,current);
+  }
   function stampName(key) {
     return D.presets[key]?.name || state.stamps.find(t=>t.id===key)?.name || 'ほし';
   }
@@ -237,7 +242,6 @@
   }
   function compose(id) {
     const p=id?D.fetchProfile(state,id):D.defaults();
-    const goals=Object.fromEntries(Array.from({length:21},(_,i)=>[i+10,(i+10)+'こ']));
     function rewardRow(key,legend) {
       const reward=p[key], on=p[key+'Enabled']!==false;
       const names=Object.fromEntries(Object.entries(D.rewardTypes).map(([k,t])=>[k,t.icon+' '+t.name]));
@@ -245,8 +249,8 @@
       return '<fieldset class="settings-part reward-settings"><legend>'+legend+'</legend><div class="reward-choice">'+opts+'</div><div class="form-pair reward-inputs" data-reward-inputs="'+key+'"'+(on?'':' hidden')+'><label><span>券の絵柄</span><select name="'+key+'Type">'+options(names,reward.type)+'</select></label><label><span>ごほうびの内容</span><input name="'+key+'Name" value="'+esc(reward.name)+'" maxlength="36" autocomplete="off"></label></div></fieldset>';
     }
     const name='<label><span>お子さんの名前 <small>（任意）</small></span><input name="name" maxlength="24" value="'+esc(p.name)+'" placeholder="ニックネームでも可" autocomplete="off"></label>';
-    const goal='<label><span>ゴールまでのスタンプの数</span><select name="goal">'+options(goals,p.goal)+'</select></label>';
-    const score='<details class="form-detail"'+(p.poo==='gold'?' open':'')+'><summary>記録の付け方</summary><div class="detail-body"><label><span>うんちのボーナス</span><select name="poo" aria-describedby="poo-bonus-note">'+options({bonus:'通常カードで、うんちは1個多く',gold:'うんちは専用カードだけ'},p.poo==='gold'?'gold':'bonus')+'</select></label><p id="poo-bonus-note" class="muted small"></p><label class="check"><input type="checkbox" name="sit"'+(p.sit?' checked':'')+'><span>「座れた」も数える<small>オン：座れた1個、おしっこ2個。オフ：おしっこ1個。</small></span></label><fieldset id="gold-settings" class="settings-part gold-settings"'+(p.poo==='gold'?'':' hidden')+'><legend>うんち専用カード</legend><label><span>専用カードのゴールまでの数</span><select name="goldGoal">'+options(goals,p.goldGoal)+'</select></label>'+rewardRow('goldReward','専用カードのごほうび')+'</fieldset></div></details>';
+    const goal='<label><span>ゴールまでのスタンプの数</span><select name="goal">'+goalOptions(p.goal)+'</select></label>';
+    const score='<details class="form-detail"'+(p.poo==='gold'?' open':'')+'><summary>記録の付け方</summary><div class="detail-body"><label><span>うんちのボーナス</span><select name="poo" aria-describedby="poo-bonus-note">'+options({bonus:'通常カードで、うんちは1個多く',gold:'うんちは専用カードだけ'},p.poo==='gold'?'gold':'bonus')+'</select></label><p id="poo-bonus-note" class="muted small"></p><label class="check"><input type="checkbox" name="sit"'+(p.sit?' checked':'')+'><span>「座れた」も数える<small>オン：座れた1個、おしっこ2個。オフ：おしっこ1個。</small></span></label><fieldset id="gold-settings" class="settings-part gold-settings"'+(p.poo==='gold'?'':' hidden')+'><legend>うんち専用カード</legend><label><span>専用カードのゴールまでの数</span><select name="goldGoal">'+goalOptions(p.goldGoal)+'</select></label>'+rewardRow('goldReward','専用カードのごほうび')+'</fieldset></div></details>';
     const goalNote=id && (p.cards.normal.marks.length || p.cards.gold.marks.length)?'<p class="muted small">集め始めたカードのゴール変更は、次のカードから有効です。</p>':'';
     const rewardNote=id?'<p class="muted small">ごほうびの変更は、次にゴールしたときから有効です。発行済みの券は変わりません。</p>':'';
     modal('profile',id?'カードの設定':'カードを作る','<form id="profile-form" class="card-form" data-id="'+esc(id||'')+'"><div class="form-pair form-first">'+name+goal+'</div>'+colorPicker(cardColor(p.color))+rewardRow('reward','ごほうび')+score+goalNote+rewardNote+'<div class="form-submit"><button type="submit" class="button primary full">'+(id?'保存する':'このカードで始める')+'</button></div></form>');

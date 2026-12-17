@@ -39,6 +39,7 @@
   const cardColors = Object.freeze({red:'赤', blue:'青', yellow:'黄', green:'緑', pink:'桃', purple:'紫', orange:'橙'});
   const legacyCardColors = Object.freeze({lavender:'purple', sky:'blue', mint:'green', peach:'pink'});
   const defaultColor = 'purple';
+  const goalChoices = Object.freeze([5,10,15,20,25,30]);
   const colorOK = v => typeof v==='string' && has(cardColors,v);
   function fillLegacyCardColors(state, legacyTheme) {
     const color=has(legacyCardColors,legacyTheme)?legacyCardColors[legacyTheme]:defaultColor;
@@ -62,7 +63,7 @@
   }
   function configOK(c, state) {
     return obj(c) && typeof c.name==='string' && c.name.length<=24 && (!c.name.trim() || str(c.name,24)) && typeof c.sit === 'boolean' && ['regular', 'bonus','gold'].includes(c.poo)
-      && num(c.goal, 10, 30) && num(c.goldGoal, 10, 30) && stampOK(c.stamp, state)
+      && num(c.goal, 5, 30) && num(c.goldGoal, 5, 30) && stampOK(c.stamp, state)
       && (c.color===undefined || colorOK(c.color))
       && (c.rewardEnabled===undefined || typeof c.rewardEnabled==='boolean')
       && (c.goldRewardEnabled===undefined || typeof c.goldRewardEnabled==='boolean')
@@ -82,13 +83,17 @@
   const cleanConfig = c => ({ name: c.name.trim()?c.name:'', sit: c.sit, poo: c.poo, goal: c.goal, goldGoal: c.goldGoal, stamp: c.stamp, ...(c.color===undefined?{}:{color:c.color}), rewardEnabled: c.rewardEnabled!==false, goldRewardEnabled: c.goldRewardEnabled!==false, reward: { type: c.reward.type, name: c.reward.name }, goldReward: { type: c.goldReward.type, name: c.goldReward.name } });
   function saveProfile(state, id, data, newId = uid()) {
     validate(configOK(data,state), 'お名前やカードの設定をご確認ください。');
+    const previous = id?fetchProfile(state,id):null;
+    // Preserve an old non-step goal if left unchanged. New or changed goals use the current choices.
+    validate((goalChoices.includes(data.goal) || data.goal===previous?.goal)
+      && (goalChoices.includes(data.goldGoal) || data.goldGoal===previous?.goldGoal),'ゴールは5個きざみで選んでください。');
     const c = cleanConfig(data);
     if (!id) {
       validate(state.profiles.length < max.profiles && idOK(newId) && !state.profiles.some(x => x.id===newId), 'この端末に追加できる人数の上限に達しました。');
       state.profiles.push({ id: newId, color: defaultColor, ...c, cards: { normal: card(c.goal), gold: card(c.goldGoal) } });
       state.active = newId;
     } else {
-      const p = fetchProfile(state, id);
+      const p = previous;
       Object.assign(p,c);
       if (!p.cards.normal.marks.length) p.cards.normal.goal = p.goal;
       if (!p.cards.gold.marks.length) p.cards.gold.goal = p.goldGoal;
@@ -260,7 +265,7 @@
       stampNames.add(nameKey(name)); stampIds.add(t.id); out.stamps.push({ id:t.id, name, value:t.value });
     }
     const cleanCard=c=>{
-      validate(obj(c) && num(c.goal,10,30) && num(c.completed,0,max.events) && Array.isArray(c.marks) && c.marks.length<c.goal && c.marks.every(m=>stampOK(m,out)));
+      validate(obj(c) && num(c.goal,5,30) && num(c.completed,0,max.events) && Array.isArray(c.marks) && c.marks.length<c.goal && c.marks.every(m=>stampOK(m,out)));
       return copyCard(c);
     };
     const cleanCards=c=>{ validate(obj(c)); return { normal:cleanCard(c.normal), gold:cleanCard(c.gold) }; };
@@ -292,5 +297,5 @@
     validate(obj(b) && b.type===schema && b.version===version && dateOK(b.exportedAt),'このアプリのバックアップJSONをえらんでください。');
     return {at:b.exportedAt,data:sanitizeState(b.data)};
   }
-  return { stateData,defaults,cardColors,defaultColor,colorOK,fillLegacyCardColors,kinds,labels,rewardTypes,presets,max,fetchProfile,profileName,saveProfile,setStamp,rewardFor,points,record,undo,correct,lastEvent,stampEvents,redeem,math,addStamps,parseCardSource,encode,decode };
+  return { stateData,defaults,cardColors,defaultColor,goalChoices,colorOK,fillLegacyCardColors,kinds,labels,rewardTypes,presets,max,fetchProfile,profileName,saveProfile,setStamp,rewardFor,points,record,undo,correct,lastEvent,stampEvents,redeem,math,addStamps,parseCardSource,encode,decode };
 });
