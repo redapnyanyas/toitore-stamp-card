@@ -5,10 +5,15 @@
   const toastEl=document.querySelector('#toast'), parentMenu=document.querySelector('#parent-menu');
   let stampCheck=false, legacyTheme, historyLimit=40, pendingStamp=null;
   const cardColor=c=>D.colorOK(c)?c:D.defaultColor;
-  let db, state=D.stateData(), view='card', mode=null, working=false, gate=null, focusBefore=null, toastTimer, ready=false;
+  let db, state=D.stateData(), view='card', mode=null, pendingCoupon=null, working=false, gate=null, focusBefore=null, toastTimer, ready=false;
   const esc=s=>String(s).replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
   const act=(a,label,cls='button',id='')=>'<button type="button" class="'+cls+'" data-act="'+a+'"'+(id?' data-id="'+esc(id)+'"':'')+'>'+label+'</button>';
   const profile=()=>state.profiles.find(p=>p.id===state.active);
+  function profileLabel(p) {
+    const name=D.profileName(state,p);
+    const collides=state.profiles.some(other=>other.id!==p.id && D.profileName(state,other)===name);
+    return collides?name+'（カード'+(state.profiles.indexOf(p)+1)+'）':name;
+  }
   const date=new Intl.DateTimeFormat('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
   const shortDate=v=>date.format(new Date(v));
   const fullDate=new Intl.DateTimeFormat('ja-JP',{year:'numeric',month:'long',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
@@ -133,15 +138,16 @@
       content.innerHTML='<section class="onboarding"><div class="start-art" aria-hidden="true"><span>✦</span><img src="./icons/sticker-card-192.png" alt="" width="150" height="150"><span>✧</span></div><p class="eyebrow">保護者の方へ</p><h1>トイレで「できた！」<br>スタンプを あつめよう</h1><p>お子さんのスタンプカードを作りましょう。<br>名前やごほうびは、あとからでも決められます。</p>'+act('first','カードを作る','button primary large')+act('install','ホーム画面への追加方法','text-button')+act('restore-start','バックアップを読み込む','text-button')+'<p class="start-note">ログインはいりません。記録はこの端末でだけ見られます。</p></section>';
       return;
     }
-    const pills=state.profiles.map(s=>'<button class="profile-pill" type="button" data-act="pick-profile" data-id="'+esc(s.id)+'" aria-pressed="'+(p.id===s.id)+'"><span class="profile-dot" data-palette="'+cardColor(s.color)+'" aria-hidden="true"></span><span>'+esc(D.profileName(state,s))+'</span></button>').join('');
+    const pills=state.profiles.map(s=>'<button class="profile-pill" type="button" data-act="pick-profile" data-id="'+esc(s.id)+'" aria-pressed="'+(p.id===s.id)+'"><span class="profile-dot" data-palette="'+cardColor(s.color)+'" aria-hidden="true"></span><span>'+esc(profileLabel(s))+'</span></button>').join('');
     const profileArea='<section class="profile-area" aria-label="おなまえをえらぶ"><div class="profile-pills">'+pills+'<button type="button" data-act="add" class="profile-pill add-profile" aria-label="きょうだいのカードをつくる">＋</button>'+'</div></section>';
     const tabs='<nav class="view-tabs" aria-label="カードとごほうび">'+tab('card','カード','<img class="picture-icon" src="./icons/sticker-card-192.png" alt="" aria-hidden="true" width="28" height="28">')+tab('wallet','ごほうびけん',picture('ticket.svg'))+tab('history','きろく',picture('book.webp'))+'</nav>';
-    const heading='<h1 class="profile-title" tabindex="-1">'+esc(D.profileName(state,p))+(p.name.trim()?'の カード':'')+'</h1>';
+    const name=esc(profileLabel(p));
+    const heading='<h1 class="profile-title" tabindex="-1">'+name+(view==='wallet'?'の ごほうびけん':p.name.trim()?'の カード':'')+'</h1>';
     if (view==='wallet') {
-      const list=state.coupons.filter(x=>x.profile===p.id).reverse();
+      const list=D.couponsForProfile(state,p.id).reverse();
       const current=list.filter(x=>!x.usedAt), used=list.filter(x=>x.usedAt);
       const futureReward=D.rewardFor(p,'normal') || (p.poo==='gold' && D.rewardFor(p,'gold'));
-      content.innerHTML=profileArea+heading+tabs+'<section class="panel"><p class="eyebrow">✦ つかえる けん</p><h2>ごほうびけん <span class="count-chip">'+current.length+'まい</span></h2><div class="tickets">'+(current.length?current.map(t=>ticketHTML(t)).join(''):'<p class="muted">'+(futureReward?'カードが いっぱいになると、ここに ごほうびけんが くるよ。':'まだ ごほうびけんは ないよ。')+'</p>')+'</div>'+(used.length?'<details class="used"><summary>つかった けん（'+used.length+'まい）</summary>'+used.map(t=>ticketHTML(t)).join('')+'</details>':'')+'</section>';
+      content.innerHTML=profileArea+heading+tabs+'<section class="panel wallet-panel" aria-label="'+name+'の ごほうびけん"><h2>つかえる けん <span class="count-chip">'+current.length+'まい</span></h2><div class="tickets">'+(current.length?current.map(t=>ticketHTML(t)).join(''):'<p class="muted">'+(futureReward?'カードが いっぱいになると、ここに ごほうびけんが くるよ。':'まだ ごほうびけんは ないよ。')+'</p>')+'</div>'+(used.length?'<details class="used"><summary>つかった けん（'+used.length+'まい）</summary>'+used.map(t=>ticketHTML(t)).join('')+'</details>':'')+'</section>';
     } else if (view==='history') {
       const events=state.events.filter(x=>x.profile===p.id).reverse();
       const success=events.filter(x=>x.kind!=='sit').length;
@@ -158,6 +164,7 @@
     return '<div class="ticket-shell'+(t.pile==='gold'?' special':'')+(stub?' tear-ticket':'')+'" data-ticket-color="'+color+'" data-reward-type="'+t.type+'"><article class="ticket'+(t.usedAt?' spent':' intact')+'"><div class="ticket-picture"><img loading="eager" src="./reward-art/'+t.type+'.webp" alt="'+D.rewardTypes[t.type].name+'の え" width="720" height="368" draggable="false"></div><div class="ticket-details"><small class="ticket-kind">'+(t.pile==='gold'?'とくべつ ごほうびけん':'ごほうびけん')+'</small><h3>'+esc(t.name)+'</h3><div class="ticket-actions"><small>'+status+'</small>'+(t.usedAt?'<span class="used-stamp">つかった</span>':act('use','つかう','mini-button ticket-use',t.id))+'</div></div></article>'+(!t.usedAt?'<span class="ticket-counterfoil" aria-hidden="true">'+stubIcon+'</span>':'')+stub+'</div>';
   }
   function modal(which,title,body) {
+    if(which!=='use')pendingCoupon=null;
     mode=which;
     dialogContent.innerHTML='<div class="dialog-head"><h2 id="dialog-title" tabindex="-1">'+title+'</h2><button type="button" class="icon-button" aria-label="とじる" data-act="close">×</button></div><div class="dialog-body"><p class="dialog-message" role="alert" hidden></p>'+body+'</div>';
     if (!dialog.open){focusBefore=document.activeElement;dialog.showModal();}
@@ -166,7 +173,7 @@
   }
   function close() { if (!dialog.open) return; dialog.close(); }
   dialog.addEventListener('close',()=>{
-    mode=null;gate=null;
+    mode=null;gate=null;pendingCoupon=null;
     if (focusBefore?.isConnected) focusBefore.focus({preventScroll:true});
     else content.querySelector('h1')?.focus({preventScroll:true});
     focusBefore=null;
@@ -409,7 +416,17 @@
       case 'edit-open': if (p) compose(p.id);break;
       case 'device-open': if(mode==='parent')devicePanel();break;
       case 'view': if (['card','wallet','history'].includes(id)){pendingStamp=null;view=id;render();content.querySelector('[aria-current="page"]')?.focus({preventScroll:true});}break;
-      case 'pick-profile': if (p && p.id!==id) changed(s=>{D.fetchProfile(s,id);s.active=id;},()=>{ pendingStamp=null;view='card';render();content.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});});break;
+      case 'pick-profile':
+        if (p && p.id!==id) {
+          const wallet=view==='wallet'?content.querySelector('.wallet-panel'):null;
+          if(wallet){wallet.hidden=true;content.setAttribute('aria-busy','true');}
+          else view='card';
+          pendingStamp=null;
+          changed(s=>{D.fetchProfile(s,id);s.active=id;},
+            ()=>content.querySelector('[data-act="pick-profile"][aria-pressed="true"]')?.focus({preventScroll:true}),
+            ()=>{if(wallet)wallet.hidden=false;content.setAttribute('aria-busy','false');});
+        }
+        break;
       case 'stamp': if(p&&!pendingStamp)recordPanel(p.id);break;
       case 'cancel-stamp':
         if(pendingStamp){
@@ -447,12 +464,21 @@
       case 'fix-inside': if(p&&mode==='record'){const e=D.lastEvent(state,p.id);if(e)ask(()=>recordPanel(p.id,e));}break;
       case 'undo-ask': if(p&&mode==='record')modal('undo','この記録を取り消しますか？','<p>最後に押したスタンプも消えます。</p>'+act('undo-confirm','取り消す','button primary full',id));break;
       case 'undo-confirm': if(p&&mode==='undo')changed(s=>D.undo(s,p.id,id),()=>{close();showToast('最後の記録を取り消しました。');});break;
-      case 'use': if(p)ask(()=>{
-        const t=state.coupons.find(x=>x.id===id&&x.profile===p.id&&!x.usedAt);
-        if(!t){close();showToast('この券は使えません。',true);return;}
-        modal('use','この券を使いますか？','<p class="use-title">'+rewardIcon(t.type)+esc(t.name)+'</p><p class="muted">使ったごほうびけんは、もう一度使えません。</p>'+act('use-confirm','ごほうび券を使う','button primary full',t.id));
+      case 'use': if(p&&view==='wallet')ask(()=>{
+        const t=D.couponsForProfile(state,p.id).find(x=>x.id===id&&!x.usedAt);
+        if(!t||p.id!==state.active){close();showToast('この券は使えません。',true);return;}
+        pendingCoupon={profile:p.id,id:t.id};
+        modal('use','この券を使いますか？','<p class="use-title">'+rewardIcon(t.type)+esc(t.name)+'</p><p class="muted">'+esc(profileLabel(p))+'の ごほうびけん。使った券は、もう一度使えません。</p>'+act('use-confirm','ごほうび券を使う','button primary full',t.id));
       });break;
-      case 'use-confirm': if(p&&mode==='use')changed(s=>D.redeem(s,p.id,id),t=>{modal('torn','ごほうびけんを つかったよ！',ticketHTML(t,true)+act('close','とじる','button primary full'));});break;
+      case 'use-confirm': {
+        const request=pendingCoupon;
+        if(p&&mode==='use'&&request?.profile===p.id&&request.id===id)
+          changed(s=>{
+            if(s.active!==request.profile)throw Error('別のカードに切り替わりました。開き直してから、もう一度ためしてください。');
+            return D.redeem(s,request.profile,id);
+          },t=>modal('torn','ごほうびけんを つかったよ！',ticketHTML(t,true)+act('close','とじる','button primary full')));
+        break;
+      }
       case 'backup': case 'restore-backup-first': saveBackup();break;
       case 'export-art': if (state.stamps.length) {saveJSON(JSON.stringify(state.stamps.map(({name,value})=>({name,value}))),'toitore-stamp-art.json');showToast('絵柄だけのJSONを作成しました。');}break;
       case 'restore-start': ask(()=>modal('restore-choose','バックアップを読み込む','<p>先に保存しておいたバックアップJSONをえらんでください。</p>'+act('restore','ファイルを選ぶ','button primary full')));break;

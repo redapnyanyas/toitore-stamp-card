@@ -212,8 +212,23 @@
     state.events=state.events.map(e=>replacements.get(e.id)||e);
     return {event:revised[0],made:[],finished:[]};
   }
+  function couponsForProfile(state, profileId) {
+    if (typeof profileId!=='string' || state.profiles.filter(p=>p.id===profileId).length!==1) return [];
+    const sources=new Map(), ids=new Set(), duplicates=new Set();
+    for (const e of state.events) if(typeof e.id==='string') {
+      sources.set(e.id, sources.has(e.id) && sources.get(e.id)!==e.profile ? null : e.profile);
+    }
+    for (const t of state.coupons) {
+      if(ids.has(t.id))duplicates.add(t.id);
+      ids.add(t.id);
+    }
+    // A legacy coupon with a known owner but missing source is still theirs.
+    // Never infer ownership for unassigned coupons or show conflicting records.
+    return state.coupons.filter(c=>typeof c.id==='string' && c.id && c.profile===profileId
+      && !duplicates.has(c.id) && (!sources.has(c.source) || sources.get(c.source)===profileId));
+  }
   function redeem(state, profileId, couponId, at=new Date().toISOString()) {
-    const ticket = state.coupons.find(c=>c.id===couponId && c.profile===profileId);
+    const ticket = couponsForProfile(state,profileId).find(c=>c.id===couponId);
     validate(ticket && !ticket.usedAt && dateOK(at), 'この券はすでに使ったか、見つかりません。');
     ticket.usedAt = at;
     return ticket;
@@ -299,5 +314,5 @@
     validate(obj(b) && b.type===schema && b.version===version && dateOK(b.exportedAt),'このアプリのバックアップJSONをえらんでください。');
     return {at:b.exportedAt,data:sanitizeState(b.data)};
   }
-  return { stateData,defaults,cardColors,defaultColor,goalChoices,colorOK,fillLegacyCardColors,kinds,labels,rewardTypes,presets,max,fetchProfile,profileName,saveProfile,setStamp,rewardFor,points,record,undo,correct,lastEvent,stampEvents,redeem,math,addStamps,parseCardSource,encode,decode };
+  return { stateData,defaults,cardColors,defaultColor,goalChoices,colorOK,fillLegacyCardColors,kinds,labels,rewardTypes,presets,max,fetchProfile,profileName,saveProfile,setStamp,rewardFor,points,record,undo,correct,lastEvent,stampEvents,couponsForProfile,redeem,math,addStamps,parseCardSource,encode,decode };
 });
