@@ -89,7 +89,7 @@
     if (kind === 'sit') return { normal: profile.sit ? 1 : 0, gold: 0 };
     if (kind === 'pee') return { normal: pee, gold: 0 };
     if (kind === 'poo' || kind === 'both') {
-      return profile.poo === 'gold' ? { normal: pee, gold: 1 } : { normal: pee + Number(profile.poo === 'bonus'), gold: 0 };
+      return profile.poo === 'gold' ? { normal: 0, gold: 1 } : { normal: pee + 1, gold: 0 };
     }
     throw Error('トイレのきろくをえらんでね。');
   }
@@ -97,12 +97,12 @@
     for (let i=state.events.length-1;i>=0;i--) if (state.events[i].profile === profileId) return state.events[i];
     return null;
   };
-  function record(state, profileId, kind, diaper, { id=uid(), at=new Date().toISOString(), couponId=uid, stamp }={}) {
+  function record(state, profileId, kind, diaper, { id=uid(), at=new Date().toISOString(), couponId=uid, stamp, priorPoints }={}) {
     const p = fetchProfile(state, profileId);
     const markArt=stamp===undefined?p.stamp:stamp;
     validate(kinds.includes(kind) && typeof diaper === 'boolean' && idOK(id) && dateOK(at) && stampOK(markArt,state));
     validate(state.events.length < max.events && !state.events.some(e=>e.id === id), '記録できませんでした。');
-    const awarded = points(p,kind);
+    const awarded = priorPoints || points(p,kind);
     validate(awarded.normal > 0 || awarded.gold > 0, '「すわれた」の記録は、せっていでオンにしてください。');
     const made = [], finished = [];
     const event = { id, profile: profileId, at, kind, diaper: kind !== 'sit' && diaper, ...awarded, stamp:markArt, before:snapshot(p), issued: [] };
@@ -142,9 +142,13 @@
     state.coupons = state.coupons.filter(x=>!e.issued.includes(x.id));
     return e;
   }
-  function correct(state, profileId, eventId, kind, diaper) {
+  function correct(state, profileId, eventId, kind, diaper, stamp) {
+    const previous=lastEvent(state,profileId);
+    validate(previous && previous.id===eventId && typeof diaper==='boolean');
+    if(previous.kind===kind && stamp===undefined){previous.diaper=kind!=='sit'&&diaper;return {event:previous,made:[],finished:[]};}
+    validate(points(fetchProfile(state,profileId),kind).normal+points(fetchProfile(state,profileId),kind).gold>0);
     const old = undo(state, profileId, eventId);
-    return record(state,profileId,kind,diaper,{ id:old.id, at:old.at, stamp:old.stamp });
+    return record(state,profileId,kind,diaper,{ id:old.id, at:old.at, stamp:stamp??old.stamp, priorPoints:old.kind===kind?{normal:old.normal,gold:old.gold}:undefined });
   }
   function redeem(state, profileId, couponId, at=new Date().toISOString()) {
     const ticket = state.coupons.find(c=>c.id===couponId && c.profile===profileId);
