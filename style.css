@@ -212,3 +212,23 @@ form label small{font-weight:600;font-size:.75rem;color:var(--muted)}
 .child-choice[aria-pressed="true"]>span{background:#efe2fb;outline:2px solid var(--accent);outline-offset:-2px}
 .child-choice:focus-visible{outline-offset:0}
 .choice-tile .tile-name{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;align-self:center}
+
+/* Device-only palettes keep the stamp artwork and ivory paper unchanged. */
+:root[data-theme=mint]{--bg:#e9f7ee;--purple:#205c45;--purple-pale:#d5f0df;--line:#badccc;--accent:#26684e;--accent-shadow:#154633}
+:root[data-theme=sky]{--bg:#eaf5ff;--purple:#204e79;--purple-pale:#dbeeff;--line:#c3dcec;--accent:#265f90;--accent-shadow:#16446e}
+:root[data-theme=peach]{--bg:#fff1e9;--purple:#763e2e;--purple-pale:#ffe0d0;--line:#f0cdba;--accent:#8b4836;--accent-shadow:#663525}
+:root:is([data-theme=mint],[data-theme=sky],[data-theme=peach]) body{background:radial-gradient(ellipse at 20% 24%,#fff9df 0,transparent 39%),var(--bg)}
+:root:is([data-theme=mint],[data-theme=sky],[data-theme=peach]) :is(.topbar,.view-tabs,.dialog-head,.mark.next,.card-bottom){background:var(--purple-pale)}
+.stamp-detail{all:unset;box-sizing:border-box;cursor:pointer;width:100%;height:100%;display:grid;place-items:center;touch-action:manipulation}
+.stamp-detail:focus-visible{outline:3px solid var(--accent);outline-offset:-3px;border-radius:inherit}
+.record-choices{grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);grid-template-columns:none;gap:4px}
+.record-choice strong{white-space:nowrap;font-size:clamp(.73rem,3.1vw,.86rem)}
+.record-choice small{font-size:clamp(.63rem,2.6vw,.79rem);text-align:center}
+.gold-card{border:1px solid #a46e23;background:linear-gradient(126deg,#deae48 0%,#f8dea0 20%,#fff4cf 35%,#fff9eb 42%,#e3b64e 58%,#f9dda0 76%,#bc8428 100%);box-shadow:inset 0 0 0 2px #fff4ca,inset 0 0 0 4px #c39238,0 6px 24px #6d4a2a24}
+:root[data-theme] .gold-card .card-bottom{background:#fff3ce}
+.gold-card .card-heading p{color:#4b3315}
+.reset-tools{margin-top:16px;border-top:1px solid var(--line);padding-top:10px}
+.tear-ticket{position:relative;overflow:visible;margin:8px 12px 25px 0}
+.ticket-stub{position:absolute;right:0;top:0;bottom:0;transform-origin:left center;width:44px;display:grid;place-items:center;border-left:2px dashed #8c71a2;background:#e9dff0;color:#5d4775;border-radius:0 12px 12px 0;animation:tear-stub .65s ease-out both}
+@keyframes tear-stub{0%{transform:translate(0,0);opacity:1}40%{transform:translate(6px,3px) rotate(8deg);opacity:1}100%{transform:translate(17px,22px) rotate(22deg);opacity:0}}
+@media(prefers-reduced-motion:reduce){.ticket-stub{display:none}}

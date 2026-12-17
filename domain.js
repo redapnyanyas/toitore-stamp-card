@@ -142,13 +142,57 @@
     state.coupons = state.coupons.filter(x=>!e.issued.includes(x.id));
     return e;
   }
+  function stampEvents(state, profileId, pile) {
+    const p=fetchProfile(state,profileId);
+    const ids=new Array(p.cards[pile].marks.length);
+    let cursor=ids.length;
+    for(let i=state.events.length-1;i>=0 && cursor>0;i--){
+      const e=state.events[i];
+      if(e.profile!==profileId)continue;
+      for(let n=0;n<e[pile]&&cursor>0;n++)ids[--cursor]=e.id;
+    }
+    return ids;
+  }
   function correct(state, profileId, eventId, kind, diaper, stamp) {
-    const previous=lastEvent(state,profileId);
-    validate(previous && previous.id===eventId && typeof diaper==='boolean');
-    if(previous.kind===kind && stamp===undefined){previous.diaper=kind!=='sit'&&diaper;return {event:previous,made:[],finished:[]};}
-    validate(points(fetchProfile(state,profileId),kind).normal+points(fetchProfile(state,profileId),kind).gold>0);
-    const old = undo(state, profileId, eventId);
-    return record(state,profileId,kind,diaper,{ id:old.id, at:old.at, stamp:stamp??old.stamp, priorPoints:old.kind===kind?{normal:old.normal,gold:old.gold}:undefined });
+    const p=fetchProfile(state,profileId);
+    const events=state.events.filter(e=>e.profile===profileId);
+    const at=events.findIndex(e=>e.id===eventId);
+    validate(at>=0 && kinds.includes(kind) && typeof diaper==='boolean' && (stamp===undefined||stampOK(stamp,state)),'この記録は見つかりません。');
+    const old=events[at];
+    if(old.kind===kind && stamp===undefined){old.diaper=kind!=='sit'&&diaper;return {event:old,made:[],finished:[]};}
+    const pointsNow=points(p,kind);
+    validate(pointsNow.normal+pointsNow.gold>0,'この種類は現在の設定では記録できません。');
+    if(at===events.length-1){
+      undo(state,profileId,eventId);
+      return record(state,profileId,kind,diaper,{id:old.id,at:old.at,stamp:stamp??old.stamp,priorPoints:old.kind===kind?{normal:old.normal,gold:old.gold}:undefined});
+    }
+    validate(!state.coupons.some(c=>c.source===eventId&&c.usedAt),'この記録で発行した券は使用済みのため、種類は変更できません。');
+    const message='過去のカードの達成や券に影響するため、種類は変更できません。おむつの記録は変更できます。';
+    const cards={normal:copyCard(old.before.normal),gold:copyCard(old.before.gold)}, revised=[];
+    for(let i=at;i<events.length;i++){
+      const e=events[i], target=i===at, after=events[i+1]?.before||p.cards;
+      const before={};
+      for(const pile of ['normal','gold']){
+        const c=cards[pile];
+        if(!c.marks.length)c.goal=e.before[pile].goal;
+        before[pile]=copyCard(c);
+        const previous=e.before[pile], next=after[pile];
+        const crossed=next.completed-previous.completed;
+        const n=target?pointsNow[pile]:e[pile];
+        validate(Number(c.marks.length+n>=c.goal)===crossed,message);
+        const art=(target?stamp:undefined)||e.stamp||['normal','gold'].map(k=>e[k]>0?after[k].marks.at(-1):null).find(Boolean);
+        const remaining=crossed?c.marks.length+n-c.goal:n;
+        validate(!remaining||art,'以前の絵柄を確認できないため、種類は変更できません。');
+        if(crossed){c.completed++;c.marks=[];c.goal=next.goal;}
+        for(let j=0;j<remaining;j++)c.marks.push(art);
+      }
+      revised.push({...e,before,...(target?{...pointsNow,kind,diaper:kind!=='sit'&&diaper,...(stamp===undefined?{}:{stamp})}:{} )});
+    }
+    p.cards=cards;
+    for(const pile of ['normal','gold']) if(!p.cards[pile].marks.length)p.cards[pile].goal=pile==='normal'?p.goal:p.goldGoal;
+    const replacements=new Map(revised.map(e=>[e.id,e]));
+    state.events=state.events.map(e=>replacements.get(e.id)||e);
+    return {event:revised[0],made:[],finished:[]};
   }
   function redeem(state, profileId, couponId, at=new Date().toISOString()) {
     const ticket = state.coupons.find(c=>c.id===couponId && c.profile===profileId);
@@ -237,5 +281,5 @@
     validate(obj(b) && b.type===schema && b.version===version && dateOK(b.exportedAt),'このアプリのバックアップJSONをえらんでください。');
     return {at:b.exportedAt,data:sanitizeState(b.data)};
   }
-  return { stateData,defaults,kinds,labels,rewardTypes,presets,max,fetchProfile,profileName,saveProfile,setStamp,rewardFor,points,record,undo,correct,lastEvent,redeem,math,addStamps,parseCardSource,encode,decode };
+  return { stateData,defaults,kinds,labels,rewardTypes,presets,max,fetchProfile,profileName,saveProfile,setStamp,rewardFor,points,record,undo,correct,lastEvent,stampEvents,redeem,math,addStamps,parseCardSource,encode,decode };
 });

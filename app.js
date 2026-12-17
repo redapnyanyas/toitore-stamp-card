@@ -3,13 +3,16 @@
   const D=window.Toitore;
   const content=document.querySelector('#content'), dialog=document.querySelector('#dialog'), dialogContent=document.querySelector('#dialog-content');
   const toastEl=document.querySelector('#toast'), parentMenu=document.querySelector('#parent-menu');
-  let stampCheck=false;
+  let stampCheck=false, theme='lavender', historyLimit=40;
+  const themes={lavender:'ラベンダー',mint:'ミント',sky:'そらいろ',peach:'ピーチ'};
+  const setTheme=t=>{theme=Object.hasOwn(themes,t)?t:'lavender';document.documentElement.dataset.theme=theme;};
   let db, state=D.stateData(), view='card', mode=null, working=false, gate=null, focusBefore=null, toastTimer, ready=false;
   const esc=s=>String(s).replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
   const act=(a,label,cls='button',id='')=>'<button type="button" class="'+cls+'" data-act="'+a+'"'+(id?' data-id="'+esc(id)+'"':'')+'>'+label+'</button>';
   const profile=()=>state.profiles.find(p=>p.id===state.active);
   const date=new Intl.DateTimeFormat('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
   const shortDate=v=>date.format(new Date(v));
+  const fullDate=new Intl.DateTimeFormat('ja-JP',{year:'numeric',month:'long',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
   const icons={sit:'🪑',pee:'💧',poo:'💩',both:'💧 ＋ 💩'};
   const stampIcon=(id)=>{
     if (Object.hasOwn(D.presets,id)){
@@ -51,14 +54,14 @@
   function loadStampCheck() {
     return new Promise((resolve,reject)=>{
       const tx=db.transaction('state','readonly'), req=tx.objectStore('state').get('deviceSettings');
-      tx.oncomplete=()=>resolve(req.result?.stampCheck===true);
+      tx.oncomplete=()=>resolve(req.result||{});
       tx.onabort=tx.onerror=()=>reject(tx.error || Error('端末の設定を開けません。'));
     });
   }
-  function saveStampCheck(value) {
+  function saveStampCheck(value,themeChoice) {
     return new Promise((resolve,reject)=>{
       const tx=db.transaction('state','readwrite');
-      tx.objectStore('state').put({stampCheck:value},'deviceSettings');
+      tx.objectStore('state').put({stampCheck:value,theme:themeChoice},'deviceSettings');
       tx.oncomplete=()=>resolve();
       tx.onabort=tx.onerror=()=>reject(tx.error || Error('端末の設定を保存できませんでした。'));
     });
@@ -69,7 +72,7 @@
       const req=store.get('family');
       let result,newState,failed;
       req.onsuccess=()=>{
-        try { newState=req.result ?? D.stateData(); result=edit(newState); if (result?.replacement) newState=result.replacement; store.put(newState,'family'); }
+        try { newState=req.result ?? D.stateData(); result=edit(newState); if (result?.replacement) newState=result.replacement; if(result?.resetDevice)store.delete('deviceSettings'); store.put(newState,'family'); }
         catch(e){failed=e;tx.abort();}
       };
       tx.oncomplete=()=>{state=newState;resolve(result);};
@@ -90,8 +93,9 @@
     const paused=isGold && p.poo!=='gold', reward=paused?null:D.rewardFor(p,pile);
     const next=paused?'いまは おやすみちゅう':'あと <strong>'+empty+'</strong> こで '+(reward?'ごほうびけん':'かんせい');
     const rewardHTML=reward?'<div class="card-bottom"><span aria-hidden="true">'+D.rewardTypes[reward.type].icon+'</span><span><small>ごほうび</small> '+esc(reward.name)+'</span></div>':'';
+    const links=D.stampEvents(state,p.id,pile);
     const marks=Array.from({length:c.goal},(_,i)=>i<c.marks.length
-      ? '<li class="mark filled" aria-hidden="true">'+stampIcon(c.marks[i])+'</li>'
+      ? '<li class="mark filled">'+(links[i]?'<button type="button" class="stamp-detail" data-act="stamp-detail" data-id="'+esc(links[i])+'" aria-label="'+(i+1)+'ばんの スタンプの きろく">'+stampIcon(c.marks[i])+'</button>':stampIcon(c.marks[i]))+'</li>'
       : '<li class="mark empty'+(i===c.marks.length?' next':'')+'" aria-hidden="true"><span>'+(i+1)+'</span></li>').join('');
     return '<section class="stamp-card'+(isGold?' gold-card':'')+'"><div class="card-heading"><div class="eyebrow">'+(isGold?'✦ とくべつ':'✦ スタンプカード')+'</div><span class="board-count">'+c.marks.length+' / '+c.goal+'</span><h2>'+(isGold?'うんちの とくべつカード':'できた！を あつめよう')+'</h2><p>'+next+'</p></div><ol class="stamp-grid" aria-label="'+c.goal+'こちゅう '+c.marks.length+'こ">'+marks+'</ol>'+rewardHTML+'</section>';
   }
@@ -118,14 +122,14 @@
     } else if (view==='history') {
       const events=state.events.filter(x=>x.profile===p.id).reverse();
       const diapers=events.filter(x=>x.diaper).length, success=events.filter(x=>x.kind!=='sit').length;
-      content.innerHTML=profileArea+heading+tabs+'<section class="stats" aria-label="いままでの きろく"><div><span>🚽 トイレで でた</span><strong>'+success+'</strong> かい</div><div><span>🧺 せつやくした おむつ</span><strong>'+diapers+'</strong> まい</div></section><section class="panel"><h2>トイレの きろく</h2><p class="muted">おむつは「１まい節約」を選んだときだけ数えます。</p>'+(events.length?'<ul class="event-list">'+events.slice(0,40).map((e,i)=>'<li><span class="event-icon" aria-hidden="true">'+icons[e.kind]+'</span><span><strong>'+D.labels[e.kind]+'</strong><small>'+shortDate(e.at)+'　'+(e.normal?e.normal+'こ':'')+(e.gold?(e.normal?' ＋ ':'')+'うんちカード '+e.gold+'こ':'')+(e.diaper?'　おむつ1まい':'')+'</small></span>'+(i===0?act('fix','なおす','mini-button',e.id):'')+'</li>').join('')+'</ul>'+(events.length>40?'<p class="muted">直近40件を表示しています。全記録はバックアップに含まれます。</p>':''):'<p class="muted">まだ きろくは ありません。</p>')+'</section>';
+      content.innerHTML=profileArea+heading+tabs+'<section class="stats" aria-label="いままでの きろく"><div><span>🚽 トイレで でた</span><strong>'+success+'</strong> かい</div><div><span>🧺 せつやくした おむつ</span><strong>'+diapers+'</strong> まい</div></section><section class="panel"><h2>トイレの きろく</h2><p class="muted">おむつは「１まい節約」を選んだときだけ数えます。</p>'+(events.length?'<ul class="event-list">'+events.slice(0,historyLimit).map((e)=>'<li><span class="event-icon" aria-hidden="true">'+icons[e.kind]+'</span><span><strong>'+D.labels[e.kind]+'</strong><small>'+shortDate(e.at)+'　'+(e.normal?e.normal+'こ':'')+(e.gold?(e.normal?' ＋ ':'')+'うんちカード '+e.gold+'こ':'')+(e.diaper?'　おむつ1まい':'')+'</small></span>'+act('fix','なおす','mini-button',e.id)+'</li>').join('')+'</ul>'+(events.length>historyLimit?act('more-history','もっと みる','button secondary full'):''):'<p class="muted">まだ きろくは ありません。</p>')+'</section>';
     } else {
       content.innerHTML=profileArea+heading+tabs+stampGrid(p,'normal')+'<div class="main-action">'+act('stamp','<span aria-hidden="true">✦</span> スタンプを おす','button primary large')+'<small>おとなの ひとと いっしょに</small>'+act('pick-art','<span class="pick-art-icon">'+stampIcon(p.stamp)+'</span><span>えがらを えらぶ</span>','art-pick-button')+'</div>'+((p.poo==='gold' || p.cards.gold.marks.length || p.cards.gold.completed)?stampGrid(p,'gold'):'');
     }
   }
-  function ticketHTML(t) {
+  function ticketHTML(t,tearing=false) {
     const status=t.usedAt?'つかった：'+shortDate(t.usedAt):'もらった：'+shortDate(t.issuedAt);
-    return '<article class="ticket'+(t.pile==='gold'?' special':'')+(t.usedAt?' spent':'')+'"><div class="ticket-art" aria-hidden="true">'+D.rewardTypes[t.type].icon+'</div><div class="reward-info"><small>'+(t.pile==='gold'?'とくべつ ごほうびけん':'ごほうびけん')+'</small><h3>'+esc(t.name)+'</h3><small>'+status+'</small></div>'+(t.usedAt?'<span class="used-stamp">つかった</span>':act('use','つかう','mini-button',t.id))+'</article>';
+    return '<article class="ticket'+(t.pile==='gold'?' special':'')+(t.usedAt?' spent':'')+(tearing?' tear-ticket':'')+'"><div class="ticket-art" aria-hidden="true">'+D.rewardTypes[t.type].icon+'</div><div class="reward-info"><small>'+(t.pile==='gold'?'とくべつ ごほうびけん':'ごほうびけん')+'</small><h3>'+esc(t.name)+'</h3><small>'+status+'</small></div>'+(t.usedAt?'<span class="used-stamp">つかった</span>'+(tearing?'<span class="ticket-stub" aria-hidden="true">✓</span>':''):act('use','つかう','mini-button',t.id))+'</article>';
   }
   function modal(which,title,body) {
     mode=which;
@@ -206,7 +210,7 @@
     }
   }
   function devicePanel(){
-    modal('device','この端末の設定','<form id="device-form" class="card-form"><label class="check"><input type="checkbox" name="stampCheck"'+(stampCheck?' checked':'')+'><span>スタンプを押す前に計算する</span></label><p class="muted">この端末の全カードに共通。オフにすると、スタンプを記録するときだけ計算を省きます。設定・ごほうび券の使用・記録の修正では、引き続き計算が必要です。</p><button type="submit" class="button primary full">保存する</button></form>');
+    modal('device','この端末の設定','<form id="device-form" class="card-form"><label><span>テーマカラー</span><select name="theme">'+options(themes,theme)+'</select></label><label class="check"><input type="checkbox" name="stampCheck"'+(stampCheck?' checked':'')+'><span>スタンプを押す前に計算する</span></label><p class="muted">この端末の全カードに共通。オフにすると、スタンプを記録するときだけ計算を省きます。設定・ごほうび券の使用・記録の修正では、引き続き計算が必要です。</p><button type="submit" class="button primary full">保存する</button></form><div class="reset-tools">'+act('backup','バックアップを保存','button secondary full')+act('clear-start','この端末のデータを全クリア','text-button danger')+'</div>');
   }
   function compose(id) {
     const p=id?D.fetchProfile(state,id):D.defaults();
@@ -227,15 +231,15 @@
     refreshProfileOptions();
   }
   function recordPanel(profileId, old=null) {
-    const p=D.fetchProfile(state,profileId), allowed=D.kinds.filter(x=>(x!=='sit'||p.sit)&&(x!=='both'||old?.kind==='both'));
+    const p=D.fetchProfile(state,profileId), allowed=D.kinds.filter(x=>(x!=='sit'||p.sit||old?.kind==='sit')&&(x!=='both'||old?.kind==='both'));
     const selected=old && allowed.includes(old.kind)?old.kind:null;
     const buttons=allowed.map(k=>{
       const count=old?.kind===k?old:D.points(p,k);
-      return '<label class="record-choice"><input type="radio" name="kind" value="'+k+'" required'+(selected===k?' checked':'')+'><span><span class="event-icon" aria-hidden="true">'+icons[k]+'</span><strong>'+(k==='sit'?'座れた':D.labels[k])+'</strong><small>'+(count.normal?count.normal+'個':'')+(count.gold?(count.normal?' ＋ ':'')+'専用カード1個':'')+'</small></span></label>';
+      return '<label class="record-choice"><input type="radio" name="kind" value="'+k+'" required'+(selected===k?' checked':'')+'><span><span class="event-icon" aria-hidden="true">'+icons[k]+'</span><strong>'+(k==='sit'&&!old?'すわれた':D.labels[k])+'</strong><small>'+(count.normal?count.normal+'個':'')+(count.gold?(count.normal?' ＋ ':'')+'専用カード1個':'')+'</small></span></label>';
     }).join('');
     const stamp=old?.stamp||p.stamp;
     const visitArt='<details class="form-detail"><summary>この回の スタンプ <span class="chosen-art" id="visit-art">'+stampIcon(stamp)+'<span>'+esc(stampName(stamp))+'</span></span></summary><fieldset class="detail-body"><legend class="visually-hidden">この回の スタンプ</legend>'+stampChoices({...p,stamp},false,'visitStamp')+'</fieldset></details>';
-    modal('record',old?'最後の記録を修正':'今回のトイレの記録','<p class="form-kid">'+esc(D.profileName(state,p))+'の記録</p><form id="record-form" data-profile="'+esc(profileId)+'" data-event="'+esc(old?.id||'')+'"><fieldset><legend class="visually-hidden">記録の種類</legend><div class="record-choices">'+buttons+'</div></fieldset>'+(old?'':visitArt)+'<label class="check" id="diaper-check"'+(!selected||selected==='sit'?' hidden':'')+'><input type="checkbox" name="diaper"'+(old?.diaper&&selected&&selected!=='sit'?' checked':'')+'><span>おむつを1枚節約できた<small>該当する場合のみチェック</small></span></label><button type="submit" class="button primary full">'+(old?'記録を修正する':'スタンプを押す')+'</button></form>'+(old?act('undo-ask','この記録を取り消す','text-button danger',old.id):'')+(!old&&D.lastEvent(state,profileId)?act('fix-inside','同じ回の最後の記録を修正','text-button'):'') );
+    modal('record',old?'記録を修正':'今回のトイレの記録','<p class="form-kid">'+esc(D.profileName(state,p))+'の記録'+(old?'　'+esc(fullDate.format(new Date(old.at))):'')+'</p><form id="record-form" data-profile="'+esc(profileId)+'" data-event="'+esc(old?.id||'')+'"><fieldset><legend class="visually-hidden">記録の種類</legend><div class="record-choices">'+buttons+'</div></fieldset>'+(old?'':visitArt)+'<label class="check" id="diaper-check"'+(!selected||selected==='sit'?' hidden':'')+'><input type="checkbox" name="diaper"'+(old?.diaper&&selected&&selected!=='sit'?' checked':'')+'><span>おむつを1枚節約できた<small>該当する場合のみチェック</small></span></label><button type="submit" class="button primary full">'+(old?'記録を修正する':'スタンプを押す')+'</button></form>'+(old&&D.lastEvent(state,profileId)?.id===old.id?act('undo-ask','この記録を取り消す','text-button danger',old.id):'')+(!old&&D.lastEvent(state,profileId)?act('fix-inside','同じ回の最後の記録を修正','text-button'):'') );
   }
   function complete(result) {
     const e=result.event;
@@ -339,7 +343,16 @@
       case 'view': if (['card','wallet','history'].includes(id)){view=id;render();content.querySelector('[aria-current="page"]')?.focus({preventScroll:true});}break;
       case 'pick-profile': if (p && p.id!==id) changed(s=>{D.fetchProfile(s,id);s.active=id;},()=>{ view='card';render();content.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});});break;
       case 'stamp': if(p)recordPanel(p.id);break;
-      case 'fix': if(p) ask(()=>{const e=D.lastEvent(state,p.id);if(e?.id===id)recordPanel(p.id,e);else{close();showToast('最後の記録が変わりました。',true);}});break;
+      case 'more-history': if(view==='history'){historyLimit+=40;render();}break;
+      case 'stamp-detail': {
+        const e=p&&state.events.find(x=>x.profile===p.id&&x.id===id);
+        if(e)modal('stamp-detail','スタンプの きろく','<p class="use-title"><span aria-hidden="true">'+icons[e.kind]+'</span> '+esc(D.labels[e.kind])+'</p><p><time datetime="'+esc(e.at)+'">'+esc(fullDate.format(new Date(e.at)))+'</time></p>');
+        break;
+      }
+      case 'fix': if(p) ask(()=>{const e=state.events.find(x=>x.profile===p.id&&x.id===id);if(e)recordPanel(p.id,e);else{close();showToast('記録が見つかりません。',true);}});break;
+      case 'clear-start': if(mode==='device')modal('clear-device','この端末のデータを消しますか？','<p>すべてのお子さんのカード、記録、ごほうび券、追加した絵柄、端末設定を削除します。プリセットやアプリは残ります。</p><p><strong>元に戻せません。</strong> 残す場合は、先にバックアップを保存してください。</p>'+act('backup','バックアップを保存','button secondary full')+act('clear-cancel','キャンセル','button secondary full')+act('clear-confirm','削除する（元に戻せません）','button primary full'));break;
+      case 'clear-cancel': if(mode==='clear-device')devicePanel();break;
+      case 'clear-confirm': if(mode==='clear-device')changed(()=>({replacement:D.stateData(),resetDevice:true}),()=>{stampCheck=false;setTheme('lavender');historyLimit=40;restoreData=null;view='card';render();close();showToast('この端末のデータを削除しました。');});break;
       case 'fix-inside': if(p&&mode==='record'){const e=D.lastEvent(state,p.id);if(e)ask(()=>recordPanel(p.id,e));}break;
       case 'undo-ask': if(p&&mode==='record')modal('undo','この記録を取り消しますか？','<p>最後に押したスタンプも消えます。</p>'+act('undo-confirm','取り消す','button primary full',id));break;
       case 'undo-confirm': if(p&&mode==='undo')changed(s=>D.undo(s,p.id,id),()=>{close();showToast('最後の記録を取り消しました。');});break;
@@ -348,7 +361,7 @@
         if(!t){close();showToast('この券は使えません。',true);return;}
         modal('use','この券を使いますか？','<p class="use-title"><span aria-hidden="true">'+D.rewardTypes[t.type].icon+'</span> '+esc(t.name)+'</p><p class="muted">使ったごほうびけんは、もう一度使えません。</p>'+act('use-confirm','ごほうび券を使う','button primary full',t.id));
       });break;
-      case 'use-confirm': if(p&&mode==='use')changed(s=>D.redeem(s,p.id,id),()=>{close();showToast('ごほうび券を使用しました。');});break;
+      case 'use-confirm': if(p&&mode==='use')changed(s=>D.redeem(s,p.id,id),t=>{modal('torn','ごほうびけんを つかったよ！',ticketHTML(t,true)+act('close','とじる','button primary full'));});break;
       case 'backup': case 'restore-backup-first': saveBackup();break;
       case 'export-art': if (state.stamps.length) {saveJSON(JSON.stringify(state.stamps.map(({name,value})=>({name,value}))),'toitore-stamp-art.json');showToast('絵柄だけのJSONを作成しました。');}break;
       case 'restore-start': ask(()=>modal('restore-choose','バックアップを読み込む','<p>先に保存しておいたバックアップJSONをえらんでください。</p>'+act('restore','ファイルを選ぶ','button primary full')));break;
@@ -379,7 +392,7 @@
       working=true;
       const submit=form.querySelector('button[type=submit]');
       submit.disabled=true;
-      try {const option=f.has('stampCheck');await saveStampCheck(option);stampCheck=option;parentPanel();showToast('端末の設定を保存しました。');}
+      try {const option=f.has('stampCheck');const choice=String(f.get('theme'));await saveStampCheck(option,Object.hasOwn(themes,choice)?choice:'lavender');stampCheck=option;setTheme(choice);parentPanel();showToast('端末の設定を保存しました。');}
       catch(err){showToast(err.message||'設定を保存できませんでした。',true);}
       finally {working=false;submit.disabled=false;}
       return;
@@ -396,7 +409,7 @@
       changed(s=>D.saveProfile(s,form.dataset.id||null,data),()=>{view='card';render();close();showToast('カードを保存しました。');});
     } else if (form.id==='record-form' && mode==='record') {
       const kind=String(f.get('kind')), diaper=f.has('diaper'), id=form.dataset.profile, previous=form.dataset.event, stamp=previous?undefined:String(f.get('visitStamp'));
-      const save=()=>changed(s=>previous?D.correct(s,id,previous,kind,diaper):D.record(s,id,kind,diaper,{stamp}),complete);
+      const save=()=>changed(s=>previous?D.correct(s,id,previous,kind,diaper):D.record(s,id,kind,diaper,{stamp}),previous?(r)=>{if(r.finished.length)complete(r);else{close();showToast('記録を修正しました。');}}:complete);
       if(!previous && stampCheck)ask(save);else save();
     }
   });
@@ -417,7 +430,7 @@
     }
   });
   (async()=>{
-    try {db=await openDB();[state,stampCheck]=await Promise.all([readDB(),loadStampCheck()]);ready=true;render();}
+    try {db=await openDB();const [saved,settings]=await Promise.all([readDB(),loadStampCheck()]);state=saved;stampCheck=settings.stampCheck===true;setTheme(settings.theme);ready=true;render();}
     catch(e){
       content.setAttribute('aria-busy','false');
       content.innerHTML='<section class="panel"><h1>端末の記録を開けません</h1><p>通常のSafariで開き直してください。保存できるようになるまで新しい記録は受けつけません。</p></section>';
