@@ -1,0 +1,4 @@
+toitore-backup-*.json
+toitore-stamp-art.json
+node_modules/
+.DS_Store
