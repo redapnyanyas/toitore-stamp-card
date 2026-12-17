@@ -135,22 +135,41 @@ form{display:grid;gap:9px}
 form label{display:block;font-size:.89rem;font-weight:750}
 form input:not([type=checkbox]):not([type=radio]),form select{display:block;width:100%;min-width:0;min-height:44px;padding:5px 8px;margin:3px 0 0;border:1px solid #cdbbdd;border-radius:9px;background:white;font-size:16px}
 form label small{font-weight:600;font-size:.75rem;color:var(--muted)}
-.subform{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:8px}
-.settings-part{border:1px solid #e3d6ee;border-radius:11px;padding:7px;margin-top:2px}
+.card-form{gap:14px;padding-bottom:8px}
+.form-pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:9px;align-items:start}
+.form-first{grid-template-columns:minmax(0,1.8fr) minmax(0,1fr)}
+.form-pair label,.detail-body>label{min-width:0}
+.form-pair label>span,.detail-body label>span:not(.check span),.gold-settings label>span{overflow-wrap:normal;word-break:normal}
+.form-pair label>span{white-space:nowrap}
+.settings-part{border:1px solid #e3d6ee;border-radius:12px;padding:8px 9px 10px;margin-top:2px}
 .settings-part legend{font-size:.84rem;font-weight:850;color:var(--purple);padding:0 4px}
-.settings-part:has(> label) .subform{margin-top:6px}
+.gold-settings .form-pair{margin-top:8px}
+.form-detail{border:1px solid #e3d6ee;border-radius:12px;background:#fff}
+.form-detail>summary{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:46px;list-style:none;padding:7px 10px;color:var(--purple);cursor:pointer;font-weight:850;font-size:.89rem}
+.form-detail>summary::-webkit-details-marker{display:none}
+.form-detail>summary::after{content:'＋';font-weight:850;flex:none}
+.form-detail[open]>summary::after{content:'−'}
+.detail-body{display:grid;gap:9px;padding:1px 9px 10px}
+.chosen-art{display:flex;align-items:center;gap:5px;margin-left:auto;min-width:0;color:var(--muted);font-size:.75rem}
+.chosen-art .art-emoji{font-size:1.2rem;line-height:1.05}
+.chosen-art .stamp-art{width:22px;height:22px}
+.chosen-art>span:last-child{overflow-wrap:anywhere}
+.form-submit{padding-bottom:max(8px,env(safe-area-inset-bottom))}
 .check{display:flex;align-items:center;gap:8px;min-height:45px;padding:5px 7px;background:#f5eefb;border:1px solid #e9dcf2;border-radius:11px}
 .check input{accent-color:var(--accent);height:21px;width:21px;flex:none}
 .check small{display:block}
-.stamp-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(62px,1fr));gap:5px;max-height:172px;overflow:auto;padding:4px}
+.stamp-choices{display:grid;grid-template-columns:repeat(auto-fill,minmax(75px,1fr));gap:7px;padding:3px;align-items:stretch}
 .choice-tile,.record-choice{display:block;position:relative;min-width:0;cursor:pointer}
 .choice-tile>input,.record-choice>input{position:absolute;opacity:0}
 .choice-tile>span,.record-choice>span{min-height:53px;display:flex;flex-direction:column;justify-content:center;align-items:center;min-width:0;border:1px solid #e0cfee;border-radius:11px;padding:4px 3px;text-align:center;background:#fbf7ff}
-.choice-tile>span>span:last-child{font-size:.65rem;font-weight:850;word-break:normal;overflow-wrap:anywhere}
-.choice-tile .stamp-art{width:33px;height:33px}
-.choice-tile .art-emoji{font-size:1.46rem}
+.choice-tile .choice-tile-face{display:grid;grid-template-rows:38px 29px;min-height:77px;width:100%;height:100%;gap:1px;padding:4px}
+.choice-tile .tile-icon{height:38px;width:100%;display:grid;place-items:center;overflow:visible}
+.choice-tile .tile-name{display:grid;align-items:center;text-align:center;font-size:.66rem;font-weight:850;line-height:1.12;overflow-wrap:anywhere;word-break:normal}
+.choice-tile .stamp-art{width:34px;height:34px}
+.choice-tile .art-emoji{font-size:1.46rem;line-height:1.2;padding:0}
 .choice-tile input:checked+span,.record-choice input:checked+span{background:#efe2fb;outline:2px solid var(--accent);outline-offset:-2px}
 .choice-tile input:focus-visible+span,.record-choice input:focus-visible+span{outline:3px solid #9261ca;outline-offset:-3px}
+@media(max-width:550px){.form-pair,.form-first{grid-template-columns:minmax(0,1fr)}}
 .form-kid{margin-bottom:6px;color:var(--purple);font-weight:850}
 .record-choices{display:grid;grid-template-columns:1fr 1fr;gap:5px}
 .record-choice>span{gap:2px;min-height:63px}
@@ -165,6 +184,6 @@ form label small{font-weight:600;font-size:.75rem;color:var(--muted)}
 .toast.error{background:#96374e}
 @keyframes one-bounce{from{transform:scale(.72)}60%{transform:scale(1.12)}to{transform:scale(1)}}
 @media (min-width:620px){.page{padding-top:18px}.stamp-card{padding:16px 20px}.mark{border-radius:20%}}
-@media (max-width:345px){.brand img{width:36px;height:36px}.brand{gap:5px}.parent-button{padding-inline:7px;font-size:.72rem}.subform{gap:5px}.ticket{gap:4px;grid-template-columns:32px minmax(0,1fr) auto}.ticket-art{font-size:1.45rem}}
+@media (max-width:345px){.brand img{width:36px;height:36px}.brand{gap:5px}.parent-button{padding-inline:7px;font-size:.72rem}.ticket{gap:4px;grid-template-columns:32px minmax(0,1fr) auto}.ticket-art{font-size:1.45rem}}
 @media (max-height:460px) and (orientation:landscape){.onboarding{margin-top:3px;padding:11px}.start-art{min-height:90px}.start-art img{width:82px}.keypad{grid-template-columns:repeat(4,minmax(0,1fr))}.key{min-height:44px}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}

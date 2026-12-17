@@ -1,7 +1,7 @@
 'use strict';
 const scope=self.registration.scope;
 const prefix='toitore-shell:'+scope+':';
-const cacheName=prefix+'v0.1.0-build2';
+const cacheName=prefix+'v0.1.1';
 const files=['./','./index.html','./style.css','./domain.js','./app.js','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png','./icons/maskable-512.png','./icons/apple-touch.png'];
 self.addEventListener('install',event=>{
   event.waitUntil(caches.open(cacheName).then(cache=>cache.addAll(files)).then(()=>self.skipWaiting()));
