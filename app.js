@@ -165,7 +165,7 @@
   }
   function parentPanel(){
     const p=profile();
-    modal('parent','保護者メニュー','<div class="parent-list">'+(p?act('edit-open','⚙ '+esc(D.profileName(state,p))+'の設定','button secondary'):act('first','＋ カードを作る','button secondary'))+act('add-open','＋ きょうだいのカードを作る','button secondary')+act('device-open','▦ スタンプの計算チェック：'+(stampCheck?'あり':'なし'),'button secondary')+act('import-stamps','✦ 絵カードJSONからスタンプを追加','button secondary')+(state.stamps.length?act('export-art','↓ スタンプの絵柄だけ保存','button secondary'):'')+act('backup','↓ バックアップを保存','button secondary')+act('restore','↑ バックアップを復元','button secondary')+act('install','＋ ホーム画面への追加方法','button secondary')+'</div><p class="muted small">この試作版は端末保存のみ。バックアップには記録とカスタムスタンプが含まれます。</p>');
+    modal('parent','保護者メニュー','<div class="parent-list">'+(p?act('edit-open','⚙ '+esc(D.profileName(state,p))+'の設定','button secondary'):act('first','＋ カードを作る','button secondary'))+act('add-open','＋ きょうだいのカードを作る','button secondary')+act('device-open','⚙ この端末の設定','button secondary')+act('import-stamps','✦ 絵カードJSONからスタンプを追加','button secondary')+(state.stamps.length?act('export-art','↓ スタンプの絵柄だけ保存','button secondary'):'')+act('backup','↓ バックアップを保存','button secondary')+act('restore','↑ バックアップを復元','button secondary')+act('install','＋ ホーム画面への追加方法','button secondary')+'</div><p class="muted small">この試作版は端末保存のみ。バックアップには記録とカスタムスタンプが含まれます。</p>');
   }
   function options(labels,value){
     return Object.keys(labels).map(k=>'<option value="'+esc(k)+'"'+(String(k)===String(value)?' selected':'')+'>'+esc(labels[k])+'</option>').join('');
