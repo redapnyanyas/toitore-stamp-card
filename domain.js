@@ -39,6 +39,7 @@
   const stateData = () => ({ v: version, active: null, profiles: [], events: [], coupons: [], stamps: [] });
   const defaults = () => ({
     name: '', sit: true, poo: 'bonus', goal: 10, goldGoal: 10, stamp: 'asobi_shape_star',
+    rewardEnabled: true, goldRewardEnabled: true,
     reward: { type: 'snack', name: 'おかしを ひとつ' }, goldReward: { type: 'outing', name: 'すきなところに おでかけ' }
   });
   const card = goal => ({ goal, marks: [], completed: 0 });
@@ -50,14 +51,26 @@
     return p;
   }
   function configOK(c, state) {
-    return obj(c) && str(c.name, 24) && typeof c.sit === 'boolean' && ['regular', 'bonus','gold'].includes(c.poo)
+    return obj(c) && typeof c.name==='string' && c.name.length<=24 && (!c.name.trim() || str(c.name,24)) && typeof c.sit === 'boolean' && ['regular', 'bonus','gold'].includes(c.poo)
       && num(c.goal, 10, 30) && num(c.goldGoal, 10, 30) && stampOK(c.stamp, state)
+      && (c.rewardEnabled===undefined || typeof c.rewardEnabled==='boolean')
+      && (c.goldRewardEnabled===undefined || typeof c.goldRewardEnabled==='boolean')
       && rewardOK(c.reward) && rewardOK(c.goldReward);
   }
-  const stampOK = (s, state) => has(presets, s) || state.stamps.some(x => x.id === s);
-  const cleanConfig = c => ({ name: c.name, sit: c.sit, poo: c.poo, goal: c.goal, goldGoal: c.goldGoal, stamp: c.stamp, reward: { type: c.reward.type, name: c.reward.name }, goldReward: { type: c.goldReward.type, name: c.goldReward.name } });
+  function profileName(state,p) {
+    if (p.name.trim()) return p.name;
+    return 'カード'+(Math.max(0,state.profiles.findIndex(x=>x.id===p.id))+1);
+  }
+  const stampOK = (s, state) => typeof s==='string' && (has(presets, s) || state.stamps.some(x => x.id === s));
+  const rewardFor = (p, pile) => pile==='gold' ? (p.goldRewardEnabled===false ? null : p.goldReward) : (p.rewardEnabled===false ? null : p.reward);
+  function setStamp(state, profileId, stamp) {
+    const p=fetchProfile(state,profileId);
+    validate(stampOK(stamp,state),'選んだスタンプが見つかりません。');
+    p.stamp=stamp;
+  }
+  const cleanConfig = c => ({ name: c.name.trim()?c.name:'', sit: c.sit, poo: c.poo, goal: c.goal, goldGoal: c.goldGoal, stamp: c.stamp, rewardEnabled: c.rewardEnabled!==false, goldRewardEnabled: c.goldRewardEnabled!==false, reward: { type: c.reward.type, name: c.reward.name }, goldReward: { type: c.goldReward.type, name: c.goldReward.name } });
   function saveProfile(state, id, data, newId = uid()) {
-    validate(configOK(data,state), 'おなまえ、ごほうび、カードの設定を確認してください。');
+    validate(configOK(data,state), 'お名前やカードの設定をご確認ください。');
     const c = cleanConfig(data);
     if (!id) {
       validate(state.profiles.length < max.profiles && idOK(newId) && !state.profiles.some(x => x.id===newId), 'この端末に追加できる人数の上限に達しました。');
@@ -84,26 +97,30 @@
     for (let i=state.events.length-1;i>=0;i--) if (state.events[i].profile === profileId) return state.events[i];
     return null;
   };
-  function record(state, profileId, kind, diaper, { id=uid(), at=new Date().toISOString(), couponId=uid }={}) {
+  function record(state, profileId, kind, diaper, { id=uid(), at=new Date().toISOString(), couponId=uid, stamp }={}) {
     const p = fetchProfile(state, profileId);
-    validate(kinds.includes(kind) && typeof diaper === 'boolean' && idOK(id) && dateOK(at));
+    const markArt=stamp===undefined?p.stamp:stamp;
+    validate(kinds.includes(kind) && typeof diaper === 'boolean' && idOK(id) && dateOK(at) && stampOK(markArt,state));
     validate(state.events.length < max.events && !state.events.some(e=>e.id === id), '記録できませんでした。');
     const awarded = points(p,kind);
     validate(awarded.normal > 0 || awarded.gold > 0, '「すわれた」の記録は、せっていでオンにしてください。');
-    const made = [];
-    const event = { id, profile: profileId, at, kind, diaper: kind !== 'sit' && diaper, ...awarded, before:snapshot(p), issued: [] };
+    const made = [], finished = [];
+    const event = { id, profile: profileId, at, kind, diaper: kind !== 'sit' && diaper, ...awarded, stamp:markArt, before:snapshot(p), issued: [] };
     for (const pile of ['normal','gold']) {
       const c = p.cards[pile];
       const nextGoal = pile === 'gold' ? p.goldGoal : p.goal;
-      const reward = pile === 'gold' ? p.goldReward : p.reward;
+      const reward = rewardFor(p,pile);
       for (let i=0;i<awarded[pile];i++) {
-        c.marks.push(p.stamp);
+        c.marks.push(markArt);
         if (c.marks.length >= c.goal) {
-          const ticket = { id: couponId(), profile: profileId, source: id, pile, name:reward.name, type:reward.type, issuedAt:at, usedAt:null };
-          validate(state.coupons.length < max.coupons && idOK(ticket.id) && !state.coupons.some(t=>t.id===ticket.id), '券を発行できませんでした。');
-          state.coupons.push(ticket);
-          event.issued.push(ticket.id);
-          made.push(ticket);
+          if (reward) {
+            const ticket = { id: couponId(), profile: profileId, source: id, pile, name:reward.name, type:reward.type, issuedAt:at, usedAt:null };
+            validate(state.coupons.length < max.coupons && idOK(ticket.id) && !state.coupons.some(t=>t.id===ticket.id), '券を発行できませんでした。');
+            state.coupons.push(ticket);
+            event.issued.push(ticket.id);
+            made.push(ticket);
+          }
+          finished.push(pile);
           c.completed++;
           c.marks = [];
           c.goal = nextGoal;
@@ -111,7 +128,7 @@
       }
     }
     state.events.push(event);
-    return { event, made };
+    return { event, made, finished };
   }
   function undo(state, profileId, eventId) {
     const p = fetchProfile(state, profileId);
@@ -127,7 +144,7 @@
   }
   function correct(state, profileId, eventId, kind, diaper) {
     const old = undo(state, profileId, eventId);
-    return record(state,profileId,kind,diaper,{ id:old.id, at:old.at });
+    return record(state,profileId,kind,diaper,{ id:old.id, at:old.at, stamp:old.stamp });
   }
   function redeem(state, profileId, couponId, at=new Date().toISOString()) {
     const ticket = state.coupons.find(c=>c.id===couponId && c.profile===profileId);
@@ -195,7 +212,8 @@
     for (const e of s.events) {
       validate(obj(e) && idOK(e.id) && !eventIds.has(e.id) && profileIds.has(e.profile) && dateOK(e.at) && kinds.includes(e.kind) && typeof e.diaper==='boolean' && !(e.diaper && e.kind==='sit'));
       validate(num(e.normal,0,3) && num(e.gold,0,1) && e.normal+e.gold>0 && Array.isArray(e.issued) && e.issued.length <= 2 && e.issued.every(idOK) && new Set(e.issued).size===e.issued.length);
-      eventIds.add(e.id); out.events.push({id:e.id,profile:e.profile,at:e.at,kind:e.kind,diaper:e.diaper,normal:e.normal,gold:e.gold,before:cleanCards(e.before),issued:e.issued.slice()});
+      validate(e.stamp===undefined || stampOK(e.stamp,out));
+      eventIds.add(e.id); out.events.push({id:e.id,profile:e.profile,at:e.at,kind:e.kind,diaper:e.diaper,normal:e.normal,gold:e.gold,...(e.stamp===undefined?{}:{stamp:e.stamp}),before:cleanCards(e.before),issued:e.issued.slice()});
     }
     const byEvent=new Map(out.events.map(e=>[e.id,e]));
     for (const t of s.coupons) {
@@ -215,5 +233,5 @@
     validate(obj(b) && b.type===schema && b.version===version && dateOK(b.exportedAt),'このアプリのバックアップJSONをえらんでください。');
     return {at:b.exportedAt,data:sanitizeState(b.data)};
   }
-  return { stateData,defaults,kinds,labels,rewardTypes,presets,max,fetchProfile,saveProfile,points,record,undo,correct,lastEvent,redeem,math,addStamps,parseCardSource,encode,decode };
+  return { stateData,defaults,kinds,labels,rewardTypes,presets,max,fetchProfile,profileName,saveProfile,setStamp,rewardFor,points,record,undo,correct,lastEvent,redeem,math,addStamps,parseCardSource,encode,decode };
 });
