@@ -1,0 +1,218 @@
+(function (root, factory) {
+  const domain = factory();
+  if (typeof module === 'object' && module.exports) module.exports = domain;
+  else root.Toitore = domain;
+})(typeof globalThis === 'object' ? globalThis : this, () => {
+  'use strict';
+  const schema = 'toitore-stamp-backup';
+  const version = 1;
+  const kinds = ['sit', 'pee', 'poo', 'both'];
+  const labels = { sit: 'すわれた', pee: 'おしっこ', poo: 'うんち', both: 'おしっことうんち' };
+  const rewardTypes = {
+    snack: { icon: '🍪', name: 'おかし' }, fruit: { icon: '🍓', name: 'フルーツ' },
+    meal: { icon: '🍙', name: 'ごはん' }, outing: { icon: '🎡', name: 'おでかけ' },
+    toy: { icon: '🧸', name: 'おもちゃ' }
+  };
+  const presets = {
+    star: { icon: '⭐', name: 'ほし' }, heart: { icon: '💗', name: 'ハート' },
+    flower: { icon: '🌷', name: 'チューリップ' }, train: { icon: '🚆', name: 'でんしゃ' },
+    car: { icon: '🚗', name: 'くるま' }, dinosaur: { icon: '🦖', name: 'きょうりゅう' },
+    apple: { icon: '🍎', name: 'りんご' }, rabbit: { icon: '🐰', name: 'うさぎ' },
+    rainbow: { icon: '🌈', name: 'にじ' }
+  };
+  const max = { profiles: 12, events: 50000, coupons: 10000, stamps: 120, cardFile: 64 * 1024 * 1024, backupFile: 64 * 1024 * 1024 };
+  const has = (o, a) => Object.prototype.hasOwnProperty.call(o, a);
+  const uid = () => {
+    if (globalThis.crypto && typeof globalThis.crypto.randomUUID === 'function') return globalThis.crypto.randomUUID();
+    const v = globalThis.crypto.getRandomValues(new Uint32Array(4));
+    return Array.from(v, n => ('00000000'+n.toString(16)).slice(-8)).join('');
+  };
+  const validate = (ok, message = 'このデータは読み込めません。') => { if (!ok) throw Error(message); };
+  const obj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+  const str = (v, n) => typeof v === 'string' && v.length > 0 && v.length <= n && !/[\x00-\x1f\x7f]/u.test(v);
+  const num = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
+  const idOK = v => typeof v === 'string' && /^[A-Za-z0-9_-]{12,64}$/.test(v);
+  const dateOK = v => typeof v === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(v) && !Number.isNaN(Date.parse(v));
+  const rewardOK = v => obj(v) && has(rewardTypes, v.type) && str(v.name, 36);
+  const artOK = v => typeof v === 'string' && v.length <= 600000 && /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(v) && v.slice(v.indexOf(',')+1).length % 4 === 0;
+  const stateData = () => ({ v: version, active: null, profiles: [], events: [], coupons: [], stamps: [] });
+  const defaults = () => ({
+    name: '', sit: true, poo: 'bonus', goal: 10, goldGoal: 10, stamp: 'star',
+    reward: { type: 'snack', name: 'おかしを ひとつ' }, goldReward: { type: 'outing', name: 'すきなところに おでかけ' }
+  });
+  const card = goal => ({ goal, marks: [], completed: 0 });
+  const copyCard = v => ({ goal: v.goal, marks: v.marks.slice(), completed: v.completed });
+  const snapshot = profile => ({ normal: copyCard(profile.cards.normal), gold: copyCard(profile.cards.gold) });
+  function fetchProfile(state, id) {
+    const p = state.profiles.find(x => x.id === id);
+    validate(p, 'おなまえが見つかりません。');
+    return p;
+  }
+  function configOK(c, state) {
+    return obj(c) && str(c.name, 24) && typeof c.sit === 'boolean' && ['regular', 'bonus','gold'].includes(c.poo)
+      && num(c.goal, 10, 30) && num(c.goldGoal, 10, 30) && stampOK(c.stamp, state)
+      && rewardOK(c.reward) && rewardOK(c.goldReward);
+  }
+  const stampOK = (s, state) => has(presets, s) || state.stamps.some(x => x.id === s);
+  const cleanConfig = c => ({ name: c.name, sit: c.sit, poo: c.poo, goal: c.goal, goldGoal: c.goldGoal, stamp: c.stamp, reward: { type: c.reward.type, name: c.reward.name }, goldReward: { type: c.goldReward.type, name: c.goldReward.name } });
+  function saveProfile(state, id, data, newId = uid()) {
+    validate(configOK(data,state), 'おなまえ、ごほうび、カードの設定を確認してください。');
+    const c = cleanConfig(data);
+    if (!id) {
+      validate(state.profiles.length < max.profiles && idOK(newId) && !state.profiles.some(x => x.id===newId), 'この端末に追加できる人数の上限に達しました。');
+      state.profiles.push({ id: newId, ...c, cards: { normal: card(c.goal), gold: card(c.goldGoal) } });
+      state.active = newId;
+    } else {
+      const p = fetchProfile(state, id);
+      Object.assign(p,c);
+      if (!p.cards.normal.marks.length) p.cards.normal.goal = p.goal;
+      if (!p.cards.gold.marks.length) p.cards.gold.goal = p.goldGoal;
+    }
+    return state.active;
+  }
+  function points(profile, kind) {
+    const pee = profile.sit ? 2 : 1;
+    if (kind === 'sit') return { normal: profile.sit ? 1 : 0, gold: 0 };
+    if (kind === 'pee') return { normal: pee, gold: 0 };
+    if (kind === 'poo' || kind === 'both') {
+      return profile.poo === 'gold' ? { normal: pee, gold: 1 } : { normal: pee + Number(profile.poo === 'bonus'), gold: 0 };
+    }
+    throw Error('トイレのきろくをえらんでね。');
+  }
+  const lastEvent = (state, profileId) => {
+    for (let i=state.events.length-1;i>=0;i--) if (state.events[i].profile === profileId) return state.events[i];
+    return null;
+  };
+  function record(state, profileId, kind, diaper, { id=uid(), at=new Date().toISOString(), couponId=uid }={}) {
+    const p = fetchProfile(state, profileId);
+    validate(kinds.includes(kind) && typeof diaper === 'boolean' && idOK(id) && dateOK(at));
+    validate(state.events.length < max.events && !state.events.some(e=>e.id === id), '記録できませんでした。');
+    const awarded = points(p,kind);
+    validate(awarded.normal > 0 || awarded.gold > 0, '「すわれた」の記録は、せっていでオンにしてください。');
+    const made = [];
+    const event = { id, profile: profileId, at, kind, diaper: kind !== 'sit' && diaper, ...awarded, before:snapshot(p), issued: [] };
+    for (const pile of ['normal','gold']) {
+      const c = p.cards[pile];
+      const nextGoal = pile === 'gold' ? p.goldGoal : p.goal;
+      const reward = pile === 'gold' ? p.goldReward : p.reward;
+      for (let i=0;i<awarded[pile];i++) {
+        c.marks.push(p.stamp);
+        if (c.marks.length >= c.goal) {
+          const ticket = { id: couponId(), profile: profileId, source: id, pile, name:reward.name, type:reward.type, issuedAt:at, usedAt:null };
+          validate(state.coupons.length < max.coupons && idOK(ticket.id) && !state.coupons.some(t=>t.id===ticket.id), '券を発行できませんでした。');
+          state.coupons.push(ticket);
+          event.issued.push(ticket.id);
+          made.push(ticket);
+          c.completed++;
+          c.marks = [];
+          c.goal = nextGoal;
+        }
+      }
+    }
+    state.events.push(event);
+    return { event, made };
+  }
+  function undo(state, profileId, eventId) {
+    const p = fetchProfile(state, profileId);
+    const e = lastEvent(state, profileId);
+    validate(e && e.id === eventId, '別の記録が追加されました。画面を開き直してください。');
+    validate(!state.coupons.some(x => e.issued.includes(x.id) && x.usedAt), 'この記録で発行した券が使用済みのため、取り消せません。');
+    p.cards = { normal:copyCard(e.before.normal), gold:copyCard(e.before.gold) };
+    if (!p.cards.normal.marks.length) p.cards.normal.goal = p.goal;
+    if (!p.cards.gold.marks.length) p.cards.gold.goal = p.goldGoal;
+    state.events.splice(state.events.indexOf(e),1);
+    state.coupons = state.coupons.filter(x=>!e.issued.includes(x.id));
+    return e;
+  }
+  function correct(state, profileId, eventId, kind, diaper) {
+    const old = undo(state, profileId, eventId);
+    return record(state,profileId,kind,diaper,{ id:old.id, at:old.at });
+  }
+  function redeem(state, profileId, couponId, at=new Date().toISOString()) {
+    const ticket = state.coupons.find(c=>c.id===couponId && c.profile===profileId);
+    validate(ticket && !ticket.usedAt && dateOK(at), 'この券はすでに使ったか、見つかりません。');
+    ticket.usedAt = at;
+    return ticket;
+  }
+  function math(rng=Math.random) {
+    const n=(a,b)=>a+Math.floor(rng()*(b-a+1));
+    const op=n(0,3);
+    const a=n(2,9), b=n(2,9);
+    if (op===0) return { text:a+' ＋ '+b, answer:a+b };
+    if (op===1) return { text:(a+b)+' − '+b, answer:a };
+    if (op===2) return { text:a+' × '+b, answer:a*b };
+    return { text:(a*b)+' ÷ '+b, answer:a };
+  }
+  function normalizeName(s) {
+    validate(typeof s==='string');
+    const out=s.trim().normalize('NFKC');
+    validate(out.length <= 60 && (/^[ぁ-ゖァ-ヺー・ ゝゞヽヾ]+$/u.test(out) || /^[a-z][a-z0-9 '\-.,]*$/i.test(out)), 'スタンプ名は、かな または 英字で60文字までにしてください。');
+    return out;
+  }
+  const nameKey = s=>s.toLowerCase().replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-96));
+  const declaredArtOK = v => typeof v === 'string' && v.length <= 8 * 1024 * 1024 && /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(v) && v.slice(v.indexOf(',')+1).length % 4 === 0;
+  function parseCardSource(input) {
+    const a = JSON.parse(input);
+    validate(Array.isArray(a) && a.length > 0 && a.length <= max.stamps, '絵カード形式のJSON配列をえらんでください（1〜120枚）。');
+    const names=new Set();
+    return a.map(c=>{
+      validate(obj(c) && declaredArtOK(c.value), '画像は PNG・JPEG・WebP の Base64 だけ読み込めます。');
+      const name = normalizeName(c.name), key = nameKey(name);
+      validate(!names.has(key),'ファイルに同じスタンプ名が含まれています。');
+      names.add(key); return { name, value:c.value };
+    });
+  }
+  function addStamps(state, list) {
+    validate(Array.isArray(list) && list.length && state.stamps.length + list.length <= max.stamps, 'カスタムスタンプは120枚までです。');
+    const existing=new Set(state.stamps.map(x=>nameKey(x.name)));
+    list.forEach(({name,value})=>{
+      validate(artOK(value),'画像を保存できませんでした。');
+      validate(!existing.has(nameKey(name)), '同じ名前のカスタムスタンプがすでにあります。');
+      existing.add(nameKey(name));
+      state.stamps.push({ id:uid(), name:normalizeName(name), value });
+    });
+  }
+  function sanitizeState(s) {
+    validate(obj(s) && s.v===version);
+    for (const k of ['profiles','events','coupons','stamps']) validate(Array.isArray(s[k]) && s[k].length <= max[k]);
+    const out=stateData(), stampIds=new Set(), profileIds=new Set(), eventIds=new Set(), couponIds=new Set(), stampNames=new Set();
+    for (const t of s.stamps) {
+      validate(obj(t) && idOK(t.id) && !stampIds.has(t.id) && !has(presets, t.id) && artOK(t.value));
+      const name=normalizeName(t.name);
+      validate(!stampNames.has(nameKey(name)));
+      stampNames.add(nameKey(name)); stampIds.add(t.id); out.stamps.push({ id:t.id, name, value:t.value });
+    }
+    const cleanCard=c=>{
+      validate(obj(c) && num(c.goal,10,30) && num(c.completed,0,max.events) && Array.isArray(c.marks) && c.marks.length<c.goal && c.marks.every(m=>stampOK(m,out)));
+      return copyCard(c);
+    };
+    const cleanCards=c=>{ validate(obj(c)); return { normal:cleanCard(c.normal), gold:cleanCard(c.gold) }; };
+    for (const p of s.profiles) {
+      validate(obj(p) && idOK(p.id) && !profileIds.has(p.id) && configOK(p,out));
+      profileIds.add(p.id); out.profiles.push({id:p.id, ...cleanConfig(p), cards:cleanCards(p.cards)});
+    }
+    for (const e of s.events) {
+      validate(obj(e) && idOK(e.id) && !eventIds.has(e.id) && profileIds.has(e.profile) && dateOK(e.at) && kinds.includes(e.kind) && typeof e.diaper==='boolean' && !(e.diaper && e.kind==='sit'));
+      validate(num(e.normal,0,3) && num(e.gold,0,1) && e.normal+e.gold>0 && Array.isArray(e.issued) && e.issued.length <= 2 && e.issued.every(idOK) && new Set(e.issued).size===e.issued.length);
+      eventIds.add(e.id); out.events.push({id:e.id,profile:e.profile,at:e.at,kind:e.kind,diaper:e.diaper,normal:e.normal,gold:e.gold,before:cleanCards(e.before),issued:e.issued.slice()});
+    }
+    const byEvent=new Map(out.events.map(e=>[e.id,e]));
+    for (const t of s.coupons) {
+      validate(obj(t) && idOK(t.id) && !couponIds.has(t.id) && ['normal','gold'].includes(t.pile) && rewardOK(t) && dateOK(t.issuedAt) && (t.usedAt===null || (dateOK(t.usedAt) && Date.parse(t.usedAt)>=Date.parse(t.issuedAt))));
+      const e=byEvent.get(t.source);
+      validate(e && e.profile===t.profile && e.issued.includes(t.id));
+      couponIds.add(t.id); out.coupons.push({id:t.id,profile:t.profile,source:t.source,pile:t.pile,name:t.name,type:t.type,issuedAt:t.issuedAt,usedAt:t.usedAt});
+    }
+    validate(out.events.every(e=>e.issued.every(t=>couponIds.has(t))));
+    validate(s.active===null ? !out.profiles.length : profileIds.has(s.active));
+    out.active=s.active;
+    return out;
+  }
+  function encode(state, at=new Date().toISOString()) { return JSON.stringify({type:schema,version,exportedAt:at,data:state}); }
+  function decode(input) {
+    const b=JSON.parse(input);
+    validate(obj(b) && b.type===schema && b.version===version && dateOK(b.exportedAt),'このアプリのバックアップJSONをえらんでください。');
+    return {at:b.exportedAt,data:sanitizeState(b.data)};
+  }
+  return { stateData,defaults,kinds,labels,rewardTypes,presets,max,fetchProfile,saveProfile,points,record,undo,correct,lastEvent,redeem,math,addStamps,parseCardSource,encode,decode };
+});
