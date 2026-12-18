@@ -411,3 +411,5 @@ form label small{font-weight:600;font-size:.75rem;color:var(--muted)}
 .paper-thumb:has(.picture-icon:nth-child(3)) img{width:100%;height:21px}
 .friends.count-3,.friends.count-4{margin:0 0 4px;justify-content:space-evenly}
 .friends.count-3+.card-bottom,.friends.count-4+.card-bottom{padding-inline:10px}
+
+#stamp-prompt{width:100%;min-height:150px;display:block;margin:10px 0;padding:8px;font:16px/1.5 sans-serif;color:var(--ink);background:white;border:1px solid var(--line);border-radius:10px;user-select:text;-webkit-user-select:text}

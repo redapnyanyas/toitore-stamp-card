@@ -276,7 +276,7 @@
   const declaredArtOK = v => typeof v === 'string' && v.length <= 8 * 1024 * 1024 && /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(v) && v.slice(v.indexOf(',')+1).length % 4 === 0;
   function parseCardSource(input) {
     const a = JSON.parse(input);
-    validate(Array.isArray(a) && a.length > 0 && a.length <= max.stamps, '絵カード形式のJSON配列をえらんでください（1〜120枚）。');
+    validate(Array.isArray(a) && a.length > 0 && a.length <= max.stamps, 'スタンプのJSON配列をえらんでください（1〜120枚）。');
     const names=new Set();
     return a.map(c=>{
       validate(obj(c) && declaredArtOK(c.value), '画像は PNG・JPEG・WebP の Base64 だけ読み込めます。');

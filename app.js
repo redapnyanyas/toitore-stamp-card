@@ -251,9 +251,9 @@
     const list=activeArt();
     const tiles=list.map(t=>'<li>'+stampIcon(t.id)+'<strong>'+esc(t.name)+'</strong>'+act('remove-art','削除','mini-button danger',t.id)+'</li>').join('');
     modal('custom','カスタムスタンプ','<p>登録数 '+list.length+' / 120枚</p>'+
-      act('import-stamps','JSONから追加','button primary full')+
+      act('photos','写真・画像から追加','button primary full')+'<p class="muted small">複数枚選べます。名前は自動で付きます。</p>'+act('import-stamps','JSONから追加','button secondary full')+
       (tiles?act('export-art','絵柄をJSONで保存','button secondary full'):'')+
-      '<details class="form-detail"><summary>登録形式について</summary><div class="detail-body">あそびらんどの絵カードJSONを使えます。name に名前、value に画像をBase64にしたデータURLを入れます。<pre>[{"name":"りんご","value":"data:image/png;base64,……"}]</pre>……の部分は画像データに置き換えてください。PNG・JPEG・WebPに対応。ファイルは64 MiBまで。画像は長辺256px以内で保存します。同じ名前は使えません。</div></details>'+
+      '<details class="form-detail"><summary>JSONの作り方・AIへの依頼文</summary><div class="detail-body">画像から直接登録する場合は変換不要です。JSONを作る場合は、画像と下の依頼文をChatGPTなどのAIに渡し、受け取ったファイルを「JSONから追加」で選んでください。<textarea id="stamp-prompt" readonly aria-label="AIへの依頼文">添付画像を1枚ずつ、長辺256px以内の透過PNGに変換し、次の形式のJSONファイルを作ってください。例 [{"name":"りんご","value":"data:image/png;base64,……"}]。nameは画像に合う重複しないひらがな60文字以内。valueには省略せず実際の画像データをBase64で入れてください。外部URLは使わず、ダウンロードできるファイルで渡してください。</textarea>'+act('copy-prompt','依頼文をコピー','button secondary full')+'<span id="copy-status" role="status"></span><p>PNG・JPEG・WebPの画像データURLに対応。JSONは約67MBまでです。同じ名前は登録できません。</p></div></details>'+
       (tiles?'<ul class="custom-list">'+tiles+'</ul>':'<p>まだ登録されていません。</p>')+act('custom-back','保護者メニューに戻る','button secondary full'));
   }
   // Choose an actual ink sample from the dominant readable color cluster.
@@ -542,10 +542,18 @@
     saveJSON(D.encode(state),'toitore-backup-'+new Date().toLocaleDateString('sv-SE')+'.json');
     showToast('保存するバックアップを作成しました。');
   }
-  async function normalizeArt({name,value}) {
+  async function normalizeArt({name,value,file}) {
+    let blob=file;
+    if(!file){
     const comma=value.indexOf(',');
     const bytes=Uint8Array.from(atob(value.slice(comma+1)), c=>c.charCodeAt(0));
-    const blob=new Blob([bytes],{type:value.slice(5,value.indexOf(';'))});
+    blob=new Blob([bytes],{type:value.slice(5,value.indexOf(';'))});
+    }else{
+      if(!file.size||file.size>32*1024*1024)throw Error('画像は1枚約33MBまでです。');
+      const head=new Uint8Array(await file.slice(0,32).arrayBuffer());
+      const sig=(i,s)=>[...s].every((ch,j)=>head[i+j]===ch.charCodeAt(0));
+      if(!(sig(0,'\x89PNG\r\n\x1a\n')||sig(0,'\xff\xd8\xff')||sig(0,'RIFF')&&sig(8,'WEBP')||sig(0,'GIF87a')||sig(0,'GIF89a')||sig(4,'ftyp')&&['heic','heix','mif1','avif'].some(t=>sig(8,t))))throw Error('画像形式を確認してください。PNG・JPEG・WebPがおすすめです。');
+    }
     let img;
     if (typeof createImageBitmap==='function') {
       try { img=await createImageBitmap(blob); } catch {}
@@ -562,13 +570,25 @@
     cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);img.close?.();
     return {name,value:cv.toDataURL('image/png')};
   }
-  async function importArt(file) {
+  async function importArt(file,photos=null) {
     if (!file||mode!=='custom') return;
     let list;
     try {
-      if (file.size>D.max.cardFile) throw Error('絵カードJSONは64 MiBまでです。');
-      const raw=await file.text();
-      const source=D.parseCardSource(raw);
+      let source;
+      if(photos){
+        const names=new Set(activeArt().map(t=>t.name.toLowerCase()));
+        let n=0;
+        source=photos.map(file=>{
+          let name;
+          do{name='Photo '+String(++n).padStart(3,'0');}while(names.has(name.toLowerCase()));
+          return {file,name};
+        });
+      }else{
+        if(file.size>D.max.cardFile)throw Error('JSONの上限は約67MBです。');
+        source=D.parseCardSource(await file.text());
+      }
+      if(source.length+activeArt().length>D.max.stamps)throw Error('登録できるのは合計120枚までです。');
+      if(mode!=='custom')return;
       modal('read-stamps','画像を確認しています','<p class="muted" role="status">'+source.length+'枚を読み込みます。</p>');
       list=[];
       for (const image of source) list.push(await normalizeArt(image));
@@ -576,7 +596,7 @@
       await changed(s=>D.addStamps(s,list),()=>{
         customPanel();showToast(list.length+'枚のスタンプを追加しました。');
       });
-    } catch(e) { if (mode==='read-stamps') customPanel();showToast(e.message || '絵カードJSONを読み込めませんでした。',true); }
+    } catch(e) { if (mode==='read-stamps') customPanel();showToast(e instanceof SyntaxError?'JSONの形式を確認してください。':e.message||'画像を読み込めませんでした。',true); }
   }
   let restoreData=null;
   async function inspectBackup(file) {
@@ -689,6 +709,15 @@
       case 'restore-start': ask(()=>modal('restore-choose','バックアップを読み込む','<p>先に保存しておいたバックアップJSONをえらんでください。</p>'+act('restore','ファイルを選ぶ','button primary full')));break;
       case 'restore': document.querySelector('#backup-input').click();break;
       case 'restore-confirm': if(mode==='restore-verify'&&restoreData) changed(()=>({replacement:restoreData.data}),()=>{restoreData=null;view='card';render();close();showToast('バックアップを復元しました。');});break;
+      case 'copy-prompt': {
+        const box=document.querySelector('#stamp-prompt'),status=document.querySelector('#copy-status');
+        if(!box)break;
+        const fallback=()=>{box.focus();box.select();status.textContent='依頼文を選択しました。長押ししてコピーしてください。';};
+        if(navigator.clipboard)navigator.clipboard.writeText(box.value).then(()=>status.textContent='コピーしました',fallback);
+        else fallback();
+        break;
+      }
+      case 'photos': if(mode==='custom')document.querySelector('#photo-input').click();break;
       case 'import-stamps': document.querySelector('#stamp-input').click();break;
       case 'install': modal('install','ホーム画面へ追加','<ol class="install-steps"><li>iPhone・iPadの Safari で、このページを開く。</li><li>共有ボタンから「ホーム画面に追加」を選ぶ。</li><li>「追加」を押して、できたアイコンから開く。</li></ol><p class="muted">Safariでつけた記録を移す場合は、先にバックアップを保存し、ホーム画面版で復元してください。</p>');break;
     }
@@ -743,6 +772,7 @@
   });
   document.addEventListener('change',e=>{
     const input=e.target;
+    if(input.id==='photo-input'){const files=Array.from(input.files);input.value='';if(files.length)importArt(files[0],files);return;}
     if(input.id==='stamp-input'){const file=input.files?.[0];input.value='';importArt(file);return;}
     if(input.id==='backup-input'){const file=input.files?.[0];input.value='';inspectBackup(file);return;}
     if(mode==='profile' && input.name==='color')dialogContent.querySelector('.paper-picker').dataset.theme=cardColor(input.value);
