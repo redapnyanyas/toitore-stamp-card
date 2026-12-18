@@ -112,7 +112,7 @@
     catch(e) { if(onError)onError();showToast(e.message || '保存できませんでした。',true); }
     finally { working=false; controls.forEach(e=>{e.disabled=false;}); }
   }
-  const paperArt={animals:['rabbit','teddy'],cars:['train','car'],sweets:['candy','biscuit'],flowers:['tulip','tulip']};
+  const paperArt={animals:['rabbit','penguin'],cars:['train','car'],sweets:['parfait','cake','donut'],flowers:['rose','pansy','tulip','sunflower']};
   function paperPicker(p,editing){
     function row(name,title,labels,selected){
       const choices=editing?labels:{random:'おまかせ',...labels};
@@ -132,8 +132,8 @@
     const c=p.cards[pile], isGold=pile==='gold', empty=c.goal-c.marks.length;
     const paused=isGold && p.poo!=='gold', reward=paused?null:D.rewardFor(p,pile);
     const next=paused?'いまは おやすみちゅう':'あと <strong>'+empty+'</strong> こで '+(reward?'ごほうびけん':'かんせい');
-    const [left,right]=paperArt[p.design]||paperArt.animals;
-    const border='<div class="friends" aria-hidden="true">'+picture(left+'.webp')+picture(right+'.webp')+'</div>';
+    const art=paperArt[p.design]||paperArt.animals;
+    const border='<div class="friends count-'+art.length+'" aria-hidden="true">'+art.map(k=>picture(k+'.webp')).join('')+'</div>';
     const rewardHTML=reward?'<div class="card-bottom">'+rewardIcon(reward.type)+'<span><small>ごほうび</small> '+esc(reward.name)+'</span></div>':'';
     const links=D.stampEvents(state,p.id,pile);
     const pending=pendingStamp?.profile===p.id && pendingStamp.pile===pile && pendingStamp.position===c.marks.length?pendingStamp:null;
@@ -173,7 +173,7 @@
       const success=events.filter(x=>x.kind!=='sit'&&x.kind!=='other').length;
       content.innerHTML=profileArea+heading+tabs+'<section class="stats" aria-label="いままでの きろく"><div><span>'+picture('toilet.svg')+' トイレで でた</span><strong>'+success+'</strong> かい</div></section><section class="panel"><h2>できたことの きろく</h2>'+(events.length?'<ul class="event-list">'+events.slice(0,historyLimit).map((e)=>'<li>'+eventIcon(e.kind)+'<span class="event-copy"><strong>'+D.labels[e.kind]+'</strong><small>'+shortDate(e.at)+'　'+(e.normal?e.normal+'こ':'')+(e.gold?(e.normal?' ＋ ':'')+'うんちカード '+e.gold+'こ':'')+'</small></span>'+act('fix','なおす','mini-button',e.id)+'</li>').join('')+'</ul>'+(events.length>historyLimit?act('more-history','もっと みる','button secondary full'):''):'<p class="muted">まだ きろくは ありません。</p>')+'</section>';
     } else {
-      content.innerHTML=profileArea+heading+tabs+stampGrid(p,'normal')+(pendingStamp?'':'<div class="main-action">'+act('stamp','<span aria-hidden="true">✦</span> スタンプを おす','button primary large')+'<small>おとなの ひとと いっしょに</small>'+act('pick-art','<span class="pick-art-icon">'+stampIcon(nextStamp(p.stamp))+'</span><span>えがらを えらぶ</span>','art-pick-button')+'</div>')+((p.poo==='gold' || p.cards.gold.marks.length || p.cards.gold.completed)?stampGrid(p,'gold'):'');
+      content.innerHTML=profileArea+heading+tabs+stampGrid(p,'normal')+(pendingStamp?'':'<div class="main-action">'+act('stamp','<span aria-hidden="true">✦</span> スタンプを おす','button primary large')+'<small>おとなの ひとと いっしょに</small>'+'</div>')+((p.poo==='gold' || p.cards.gold.marks.length || p.cards.gold.completed)?stampGrid(p,'gold'):'');
       const target=content.querySelector('.stamp-target');
       if(target){
         const grid=target.parentElement;
@@ -224,7 +224,7 @@
   }
   function parentPanel(){
     const p=profile();
-    modal('parent','保護者メニュー','<div class="parent-list">'+(p?act('edit-open',picture('settings.svg')+' '+esc(D.profileName(state,p))+'の設定','button secondary'):act('first','＋ カードを作る','button secondary'))+act('add-open','＋ きょうだいのカードを作る','button secondary')+act('device-open',picture('settings.svg')+' この端末の設定','button secondary')+act('import-stamps','✦ 絵カードJSONからスタンプを追加','button secondary')+(state.stamps.length?act('export-art','↓ スタンプの絵柄だけ保存','button secondary'):'')+act('backup','↓ バックアップを保存','button secondary')+act('restore','↑ バックアップを復元','button secondary')+act('install','＋ ホーム画面への追加方法','button secondary')+'</div><p class="muted small">この試作版は端末保存のみ。バックアップには記録とカスタムスタンプが含まれます。</p>');
+    modal('parent','保護者メニュー','<div class="parent-list">'+(p?act('edit-open',picture('settings.svg')+' '+esc(D.profileName(state,p))+'の設定','button secondary'):act('first','＋ カードを作る','button secondary'))+act('add-open','＋ きょうだいのカードを作る','button secondary')+act('device-open',picture('settings.svg')+' この端末の設定','button secondary')+act('custom','カスタムスタンプ','button secondary')+act('backup','↓ バックアップを保存','button secondary')+act('restore','↑ バックアップを復元','button secondary')+act('install','＋ ホーム画面への追加方法','button secondary')+'</div><p class="muted small">この試作版は端末保存のみ。バックアップには記録とカスタムスタンプが含まれます。</p>');
   }
   function options(labels,value){
     return Object.keys(labels).map(k=>'<option value="'+esc(k)+'"'+(String(k)===String(value)?' selected':'')+'>'+esc(labels[k])+'</option>').join('');
@@ -237,31 +237,54 @@
   function stampName(key) {
     return D.presets[key]?.name || state.stamps.find(t=>t.id===key)?.name || 'ほし';
   }
-  // Retain retired artwork for old cards and backups only.
-  function nextStamp(id){
-    if(id==='heart')return 'asobi_shape_heart';
-    if(['shape','illustration'].includes(D.presets[id]?.group)||state.stamps.some(t=>t.id===id))return id;
-    return D.defaults().stamp;
+  const activeArt=()=>state.stamps.filter(t=>!t.archived);
+  const shapes=['heart','star','sun','snow','cat','rabbit','bow','plane','trex','triceratops','longneck'].map(k=>'asobi_shape_'+k);
+  const colors=Object.keys(D.presets).filter(k=>D.presets[k].group==='illustration');
+  function chooseStamp(profileId,kind){
+    const groups=[['かたち',shapes],['カラー',colors],['カスタム',activeArt().map(t=>t.id)]];
+    const sections=groups.filter(([,ids])=>ids.length).map(([name,ids])=>
+      '<section><h3>'+name+'</h3><div class="art-grid">'+ids.map(id=>
+        '<button type="button" data-act="choose-art" data-id="'+esc(id)+'" aria-label="'+esc(stampName(id))+'">'+stampIcon(id)+'</button>').join('')+'</div></section>').join('');
+    modal('choose','スタンプを えらぼう','<div id="pick-once" data-profile="'+esc(profileId)+'" data-kind="'+esc(kind)+'">'+sections+'</div>'+act('change-kind','もどる','button secondary full'));
   }
-  function stampChoices(p,child=false) {
-    const current=nextStamp(p.stamp);
-    const groups=[
-      {id:'shape',label:'かたち',stamps:Object.entries(D.presets).filter(([,t])=>t.group==='shape')},
-      {id:'illustration',label:'イラスト',stamps:Object.entries(D.presets).filter(([,t])=>t.group==='illustration')},
-      {id:'custom',label:'ついかした え',stamps:state.stamps.map(t=>[t.id,t])}
-    ].filter(g=>g.stamps.length);
-    const selected=groups.find(g=>g.stamps.some(([k])=>k===current))?.id||'shape';
-    const tabs='<div class="stamp-groups" role="group" aria-label="'+(child?'えがらの しゅるい':'スタンプの種類')+'">'+groups.map(g=>'<button type="button" data-act="stamp-group" data-id="'+g.id+'" aria-pressed="'+(g.id===selected)+'">'+g.label+'</button>').join('')+'</div>';
-    const choices=groups.map(g=>'<div class="stamp-choices" data-stamp-group="'+g.id+'"'+(g.id===selected?'':' hidden')+'>'+g.stamps.map(([k,t])=>{
-      const face='<span class="choice-tile-face"><span class="tile-icon">'+stampIcon(k)+'</span><span class="tile-name">'+esc(t.name)+'</span></span>';
-      return child
-        ? '<button type="button" class="choice-tile child-choice" data-act="choose-art" data-id="'+esc(k)+'" aria-label="'+esc(t.name)+'" aria-pressed="'+(k===current)+'">'+face+'</button>'
-        : '<label class="choice-tile"><input type="radio" required name="visitStamp" value="'+esc(k)+'"'+(k===current?' checked':'')+'>'+face+'</label>';
-    }).join('')+'</div>').join('');
-    return groups.length>1?tabs+choices:choices;
+  function customPanel(){
+    const list=activeArt();
+    const tiles=list.map(t=>'<li>'+stampIcon(t.id)+'<strong>'+esc(t.name)+'</strong>'+act('remove-art','削除','mini-button danger',t.id)+'</li>').join('');
+    modal('custom','カスタムスタンプ','<p>登録数 '+list.length+' / 120枚</p>'+
+      act('import-stamps','JSONから追加','button primary full')+
+      (tiles?act('export-art','絵柄をJSONで保存','button secondary full'):'')+
+      '<details class="form-detail"><summary>登録形式について</summary><div class="detail-body">あそびらんどの絵カードJSONを使えます。name に名前、value に画像をBase64にしたデータURLを入れます。<pre>[{"name":"りんご","value":"data:image/png;base64,……"}]</pre>……の部分は画像データに置き換えてください。PNG・JPEG・WebPに対応。ファイルは64 MiBまで。画像は長辺256px以内で保存します。同じ名前は使えません。</div></details>'+
+      (tiles?'<ul class="custom-list">'+tiles+'</ul>':'<p>まだ登録されていません。</p>')+act('custom-back','保護者メニューに戻る','button secondary full'));
   }
-  function artPicker(p) {
-    modal('child-art','スタンプを えらぼう','<p class="muted picker-note">つぎに おす スタンプが かわるよ。</p><div id="child-art-picker" data-profile="'+esc(p.id)+'">'+stampChoices(p,true)+'</div>');
+  // Choose an actual ink sample from the dominant readable color cluster.
+  const inkColors=new Map();
+  function matchInk(img,words){
+    function apply(){
+      const key=img.src;
+      try{
+        if(!inkColors.has(key)){
+          const canvas=document.createElement('canvas');
+          canvas.width=canvas.height=56;
+          const ctx=canvas.getContext('2d');
+          ctx.drawImage(img,0,0,56,56);
+          const pixels=ctx.getImageData(0,0,56,56).data, bins=new Map();
+          for(let i=0;i<pixels.length;i+=4){
+            if(pixels[i+3]<180)continue;
+            const r=pixels[i],g=pixels[i+1],b=pixels[i+2];
+            const light=.213*r+.715*g+.072*b;
+            if(light>157)continue;
+            const bin=(r>>5)*64+(g>>5)*8+(b>>5);
+            const item=bins.get(bin)||{score:0,color:'rgb('+r+','+g+','+b+')'};
+            item.score+=1+(Math.max(r,g,b)-Math.min(r,g,b))/60;
+            bins.set(bin,item);
+          }
+          if(inkColors.size>=150)inkColors.clear();
+          inkColors.set(key,[...bins.values()].sort((a,b)=>b.score-a.score)[0]?.color||'#36313f');
+        }
+        words.style.color=inkColors.get(key);
+      }catch{words.style.color='#36313f';}
+    }
+    if(img.complete)apply();else img.addEventListener('load',apply,{once:true});
   }
   function refreshProfileOptions() {
     const form=dialogContent.querySelector('#profile-form');
@@ -282,7 +305,7 @@
     return '<fieldset class="theme-picker"><legend>カードの色</legend><div class="theme-options">'+Object.entries(D.cardColors).map(([value,name])=>'<label class="theme-option"><input type="radio" name="color" value="'+value+'"'+(value===color?' checked':'')+' required><span class="theme-label"><span class="theme-swatch" data-palette="'+value+'" aria-hidden="true"></span>'+name+'</span></label>').join('')+'</div></fieldset>';
   }
   function devicePanel(){
-    modal('device','この端末の設定','<form id="device-form" class="card-form"><label class="check"><input type="checkbox" name="stampCheck"'+(stampCheck?' checked':'')+'><span>スタンプを押す前に計算する</span></label><p class="muted">この端末の全カードに共通。オフにすると、スタンプを記録するときだけ計算を省きます。設定・記録の修正では、引き続き計算が必要です。</p><button type="submit" class="button primary full">保存する</button></form><div class="reset-tools">'+act('backup','バックアップを保存','button secondary full')+act('clear-start','この端末のデータを全クリア','text-button danger')+'</div>');
+    modal('device','この端末の設定','<form id="device-form" class="card-form"><label class="check"><input type="checkbox" name="stampCheck"'+(stampCheck?' checked':'')+'><span>スタンプを押すときに保護者確認をする</span></label><p class="muted">お子さんだけでスタンプを押せないように、かんたんな計算問題を表示します。この端末の全カードに共通です。</p><button type="submit" class="button primary full">保存する</button></form><div class="reset-tools">'+act('backup','バックアップを保存','button secondary full')+act('clear-start','この端末のデータを全クリア','text-button danger')+'</div>');
   }
   function compose(id) {
     const p=id?D.fetchProfile(state,id):D.defaults();
@@ -307,9 +330,7 @@
       const count=old?.kind===k?old:D.points(p,k);
       return '<label class="record-choice"><input type="radio" name="kind" value="'+k+'" required'+(selected===k?' checked':'')+'><span>'+eventIcon(k)+'<strong>'+(k==='sit'&&!old?'すわれた':D.labels[k])+'</strong><small>'+(count.normal?count.normal+'個':'')+(count.gold?(count.normal?' ＋ ':'')+'専用カード1個':'')+'</small></span></label>';
     }).join('');
-    const stamp=old?.stamp||nextStamp(p.stamp);
-    const visitArt='<details class="form-detail"><summary>この回の スタンプ <span class="chosen-art" id="visit-art">'+stampIcon(stamp)+'<span>'+esc(stampName(stamp))+'</span></span></summary><fieldset class="detail-body"><legend class="visually-hidden">この回の スタンプ</legend>'+stampChoices({...p,stamp})+'</fieldset></details>';
-    modal('record',old?'記録を修正':'なにが できたかな？','<p class="form-kid">'+esc(D.profileName(state,p))+'の記録'+(old?'　'+esc(fullDate.format(new Date(old.at))):'')+'</p><form id="record-form" data-profile="'+esc(profileId)+'" data-event="'+esc(old?.id||'')+'"><fieldset><legend class="visually-hidden">記録の種類</legend><div class="record-choices">'+buttons+'</div></fieldset>'+(old?'':visitArt)+'<button type="submit" class="button primary full">'+(old?'記録を修正する':'この スタンプに する')+'</button></form>'+(old&&D.lastEvent(state,profileId)?.id===old.id?act('undo-ask','この記録を取り消す','text-button danger',old.id):'')+(!old&&D.lastEvent(state,profileId)?act('fix-inside','同じ回の最後の記録を修正','text-button'):'') );
+    modal('record',old?'記録を修正':'なにが できたかな？','<p class="form-kid">'+esc(D.profileName(state,p))+'の記録'+(old?'　'+esc(fullDate.format(new Date(old.at))):'')+'</p><form id="record-form" data-profile="'+esc(profileId)+'" data-event="'+esc(old?.id||'')+'"><fieldset><legend class="visually-hidden">記録の種類</legend><div class="record-choices">'+buttons+'</div></fieldset>'+(old?'<button type="submit" class="button primary full">記録を修正する</button>':'')+'</form>'+(old&&D.lastEvent(state,profileId)?.id===old.id?act('undo-ask','この記録を取り消す','text-button danger',old.id):'')+(!old&&D.lastEvent(state,profileId)?act('fix-inside','同じ回の最後の記録を修正','text-button'):'') );
   }
   function prepareStamp(id,kind,stamp) {
     const p=profile();
@@ -351,6 +372,7 @@
         words.append(letter);
       }
       wrap.append(words);
+      if(art.tagName==='IMG')matchInk(art,words);
     }
     wrap.style.transform='rotate('+(seed%11-5)+'deg)';
     const key=seed%16;
@@ -369,7 +391,7 @@
       }
       grains.set(key,'url('+canvas.toDataURL()+')');
     }
-    edge.style.setProperty('--grain',grains.get(key));
+    wrap.style.setProperty('--grain',grains.get(key));
   }
   let audio;
   function prepareSound(){
@@ -402,9 +424,8 @@
       shell.append(flap);
 
       const width=stub.offsetWidth;
-      // Reveal successive teeth on both sides of the same perforation.
-      const steps=20;
-      const points=Array.from({length:steps+1},(_,i)=>[i%2?6:0,100*i/steps]);
+      // Follow the perforation with subpixel paper fibres.
+      const points=Array.from({length:101},(_,i)=>[i%3===1 ? .65 : 0,i]);
       ticket.classList.add('cutting');
       dialogContent.querySelector('[data-act=use-confirm]').textContent='きりとりちゅう…';
       tearSound();
@@ -542,7 +563,7 @@
     return {name,value:cv.toDataURL('image/png')};
   }
   async function importArt(file) {
-    if (!file) return;
+    if (!file||mode!=='custom') return;
     let list;
     try {
       if (file.size>D.max.cardFile) throw Error('絵カードJSONは64 MiBまでです。');
@@ -553,9 +574,9 @@
       for (const image of source) list.push(await normalizeArt(image));
       if (mode!=='read-stamps') return;
       await changed(s=>D.addStamps(s,list),()=>{
-        parentPanel();showToast(list.length+'枚のスタンプを追加しました。カードの絵柄選びから使えます。');
+        customPanel();showToast(list.length+'枚のスタンプを追加しました。');
       });
-    } catch(e) { if (mode==='read-stamps') parentPanel();showToast(e.message || '絵カードJSONを読み込めませんでした。',true); }
+    } catch(e) { if (mode==='read-stamps') customPanel();showToast(e.message || '絵カードJSONを読み込めませんでした。',true); }
   }
   let restoreData=null;
   async function inspectBackup(file) {
@@ -574,24 +595,22 @@
     switch(a){
       case 'close': close(); break;
       case 'key': keypad(id); break;
-      case 'stamp-group':
-        if(mode==='profile'||mode==='child-art'||mode==='record'){
-          dialogContent.querySelectorAll('[data-stamp-group]').forEach(el=>{el.hidden=el.dataset.stampGroup!==id;});
-          dialogContent.querySelectorAll('[data-act=stamp-group]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.id===id)));
-        }
-        break;
-      case 'pick-art': if(p && view==='card')artPicker(p);break;
       case 'choose-art': {
-        const forProfile=dialogContent.querySelector('#child-art-picker')?.dataset.profile;
-        if(mode!=='child-art'||!p||p.id!==forProfile)break;
-        if(p.stamp===id){close();break;}
-        changed(s=>D.setStamp(s,forProfile,id),()=>{
-          focusBefore=content.querySelector('[data-act="pick-art"]');
-          close();
-          showToast('つぎは この スタンプだよ！');
-        });
+        const panel=dialogContent.querySelector('#pick-once');
+        if(mode!=='choose'||!p||p.id!==panel?.dataset.profile)break;
+        if(!shapes.includes(id)&&!colors.includes(id)&&!activeArt().some(t=>t.id===id))break;
+        prepareStamp(p.id,panel.dataset.kind,id);
         break;
       }
+      case 'change-kind': if(mode==='choose'&&p)recordPanel(p.id);break;
+      case 'custom': if(mode==='parent'||mode==='remove-art')customPanel();break;
+      case 'custom-back': if(mode==='custom')parentPanel();break;
+      case 'remove-art': {
+        const t=activeArt().find(t=>t.id===id);
+        if(mode==='custom'&&t)modal('remove-art','スタンプを削除しますか？','<p>'+esc(t.name)+'を全員の選択一覧から外します。押した記録に必要な画像は端末とバックアップに残ります。</p>'+act('delete-art','削除する','button primary full',id)+act('custom','戻る','button secondary full'));
+        break;
+      }
+      case 'delete-art': if(mode==='remove-art')changed(s=>D.removeStamp(s,id),customPanel);break;
       case 'parent': if(pendingStamp){pendingStamp=null;render();}ask(parentPanel);break;
       case 'first': compose(null);break;
       case 'add': if(pendingStamp){pendingStamp=null;render();}ask(()=>compose(null));break;
@@ -631,6 +650,7 @@
           const c=latest?.cards[q.pile];
           if(s.active!==q.profile || !c || c.marks.length!==q.position || c.completed!==q.completed || !D.points(latest,q.kind)[q.pile])
             throw Error('カードが変わりました。開き直してから、もう一度おしてください。');
+          if(!Object.hasOwn(D.presets,q.stamp)&&!s.stamps.some(t=>t.id===q.stamp&&!t.archived))throw Error('絵柄を選び直してください。');
           return D.record(s,q.profile,q.kind,false,{stamp:q.stamp});
         },pressSequence,render);
         break;
@@ -665,7 +685,7 @@
         break;
       }
       case 'backup': case 'restore-backup-first': saveBackup();break;
-      case 'export-art': if (state.stamps.length) {saveJSON(JSON.stringify(state.stamps.map(({name,value})=>({name,value}))),'toitore-stamp-art.json');showToast('絵柄だけのJSONを作成しました。');}break;
+      case 'export-art': if (mode==='custom'&&activeArt().length) {saveJSON(JSON.stringify(activeArt().map(({name,value})=>({name,value}))),'toitore-stamp-art.json');showToast('絵柄だけのJSONを作成しました。');}break;
       case 'restore-start': ask(()=>modal('restore-choose','バックアップを読み込む','<p>先に保存しておいたバックアップJSONをえらんでください。</p>'+act('restore','ファイルを選ぶ','button primary full')));break;
       case 'restore': document.querySelector('#backup-input').click();break;
       case 'restore-confirm': if(mode==='restore-verify'&&restoreData) changed(()=>({replacement:restoreData.data}),()=>{restoreData=null;view='card';render();close();showToast('バックアップを復元しました。');});break;
@@ -711,12 +731,12 @@
       const id=form.dataset.id||null;
       changed(s=>D.saveProfile(s,id,{...data,stamp:id?D.fetchProfile(s,id).stamp:D.defaults().stamp}),()=>{view='card';render();close();showToast('カードを保存しました。');});
     } else if (form.id==='record-form' && mode==='record') {
-      const kind=String(f.get('kind')), id=form.dataset.profile, previous=form.dataset.event, stamp=previous?undefined:String(f.get('visitStamp'));
+      const kind=String(f.get('kind')), id=form.dataset.profile, previous=form.dataset.event;
       if(previous){
         changed(s=>D.correct(s,id,previous,kind,s.events.find(x=>x.id===previous&&x.profile===id)?.diaper===true),
           r=>{if(r.finished.length)complete(r);else{close();showToast('記録を修正しました。');}});
       }else{
-        const prepare=()=>prepareStamp(id,kind,stamp);
+        const prepare=()=>chooseStamp(id,kind);
         if(stampCheck)ask(prepare);else prepare();
       }
     }
@@ -731,11 +751,7 @@
       const icon=input.closest('.reward-preview')?.querySelector('img');
       if(icon && Object.hasOwn(D.rewardTypes,input.value))icon.src='./picture-icons/'+D.rewardTypes[input.value].art;
     }
-    if(input.name==='visitStamp' && mode==='record'){
-      const name=stampName(input.value);
-      const chosen=dialogContent.querySelector('#visit-art');
-      if(chosen)chosen.innerHTML=stampIcon(input.value)+'<span>'+esc(name)+'</span>';
-    }
+    if(input.name==='kind'&&mode==='record'&&!input.form.dataset.event&&input.checked)input.form.requestSubmit();
   });
   (async()=>{
     try {db=await openDB();const {data,options}=await readDB();state=data;stampCheck=options.stampCheck===true;legacyTheme=options.theme;ready=true;render();}

@@ -285,9 +285,17 @@
       names.add(key); return { name, value:c.value };
     });
   }
+  function removeStamp(state,id){
+    const stamp=state.stamps.find(t=>t.id===id&&!t.archived);
+    validate(stamp,'このスタンプは登録されていません。');
+    for(const p of state.profiles)if(p.stamp===id)p.stamp=defaults().stamp;
+    const marked=cards=>cards.normal.marks.includes(id)||cards.gold.marks.includes(id);
+    if(state.profiles.some(p=>marked(p.cards))||state.events.some(e=>e.stamp===id||marked(e.before)))stamp.archived=true;
+    else state.stamps=state.stamps.filter(t=>t.id!==id);
+  }
   function addStamps(state, list) {
-    validate(Array.isArray(list) && list.length && state.stamps.length + list.length <= max.stamps, 'カスタムスタンプは120枚までです。');
-    const existing=new Set(state.stamps.map(x=>nameKey(x.name)));
+    validate(Array.isArray(list) && list.length && state.stamps.filter(t=>!t.archived).length + list.length <= max.stamps, 'カスタムスタンプは120枚までです。');
+    const existing=new Set(state.stamps.filter(t=>!t.archived).map(x=>nameKey(x.name)));
     list.forEach(({name,value})=>{
       validate(artOK(value),'画像を保存できませんでした。');
       validate(!existing.has(nameKey(name)), '同じ名前のカスタムスタンプがすでにあります。');
@@ -297,13 +305,16 @@
   }
   function sanitizeState(s) {
     validate(obj(s) && s.v===version);
-    for (const k of ['profiles','events','coupons','stamps']) validate(Array.isArray(s[k]) && s[k].length <= max[k]);
+    for (const k of ['profiles','events','coupons','stamps']) validate(Array.isArray(s[k]) && s[k].length <= (k==='stamps'?max.events+max.stamps:max[k]));
     const out=stateData(), stampIds=new Set(), profileIds=new Set(), eventIds=new Set(), couponIds=new Set(), stampNames=new Set();
     for (const t of s.stamps) {
       validate(obj(t) && idOK(t.id) && !stampIds.has(t.id) && !has(presets, t.id) && artOK(t.value));
       const name=normalizeName(t.name);
-      validate(!stampNames.has(nameKey(name)));
-      stampNames.add(nameKey(name)); stampIds.add(t.id); out.stamps.push({ id:t.id, name, value:t.value });
+      if(t.archived!==true){
+        validate(!stampNames.has(nameKey(name))&&stampNames.size<max.stamps);
+        stampNames.add(nameKey(name));
+      }
+      stampIds.add(t.id); out.stamps.push({ id:t.id, name, value:t.value,...(t.archived===true?{archived:true}:{}) });
     }
     const cleanCard=c=>{
       validate(obj(c) && num(c.goal,5,30) && num(c.completed,0,max.events) && Array.isArray(c.marks) && c.marks.length<c.goal && c.marks.every(m=>stampOK(m,out)));
@@ -339,5 +350,5 @@
     validate(obj(b) && b.type===schema && b.version===version && dateOK(b.exportedAt),'このアプリのバックアップJSONをえらんでください。');
     return {at:b.exportedAt,data:sanitizeState(b.data)};
   }
-  return { seedTickets,stateData,defaults,cardColors,defaultColor,goalChoices,colorOK,fillLegacyCardColors,kinds,labels,rewardTypes,presets,max,fetchProfile,profileName,saveProfile,setStamp,rewardFor,points,record,undo,correct,lastEvent,stampEvents,couponsForProfile,redeem,math,addStamps,parseCardSource,encode,decode };
+  return { seedTickets,stateData,defaults,cardColors,defaultColor,goalChoices,colorOK,fillLegacyCardColors,kinds,labels,rewardTypes,presets,max,fetchProfile,profileName,saveProfile,setStamp,rewardFor,points,record,undo,correct,lastEvent,stampEvents,couponsForProfile,redeem,math,removeStamp,addStamps,parseCardSource,encode,decode };
 });
