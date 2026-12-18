@@ -240,13 +240,14 @@
   // Retain retired artwork for old cards and backups only.
   function nextStamp(id){
     if(id==='heart')return 'asobi_shape_heart';
-    if(D.presets[id]?.group==='shape'||state.stamps.some(t=>t.id===id))return id;
+    if(['shape','illustration'].includes(D.presets[id]?.group)||state.stamps.some(t=>t.id===id))return id;
     return D.defaults().stamp;
   }
   function stampChoices(p,child=false) {
     const current=nextStamp(p.stamp);
     const groups=[
       {id:'shape',label:'かたち',stamps:Object.entries(D.presets).filter(([,t])=>t.group==='shape')},
+      {id:'illustration',label:'イラスト',stamps:Object.entries(D.presets).filter(([,t])=>t.group==='illustration')},
       {id:'custom',label:'ついかした え',stamps:state.stamps.map(t=>[t.id,t])}
     ].filter(g=>g.stamps.length);
     const selected=groups.find(g=>g.stamps.some(([k])=>k===current))?.id||'shape';
@@ -359,20 +360,13 @@
       const ctx=canvas.getContext('2d');
       if(!ctx)return;
       ctx.fillRect(0,0,128,128);
-      ctx.globalCompositeOperation='destination-out';
       let n=key+1;
       const random=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);
-      for(let j=0;j<740;j++){
-        const r=random()**3*1.65+.35;
-        ctx.globalAlpha=.15+random()*.85;
-        ctx.fillRect(random()*128,random()*128,r*1.35,r);
+      // Full-strength ink with sparse, completely unprinted flecks.
+      for(let j=0;j<360;j++){
+        const size=random()<.13?2:1;
+        ctx.clearRect(Math.floor(random()*128),Math.floor(random()*128),size,size);
       }
-      const fade=ctx.createRadialGradient(64,64,15,64,64,78);
-      fade.addColorStop(0,'transparent');
-      fade.addColorStop(1,'rgba(0,0,0,.32)');
-      ctx.globalAlpha=1;
-      ctx.fillStyle=fade;
-      ctx.fillRect(0,0,128,128);
       grains.set(key,'url('+canvas.toDataURL()+')');
     }
     edge.style.setProperty('--grain',grains.get(key));
