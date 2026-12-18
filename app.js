@@ -154,6 +154,7 @@
       content.innerHTML=profileArea+heading+tabs+'<section class="stats" aria-label="いままでの きろく"><div><span>'+picture('toilet.svg')+' トイレで でた</span><strong>'+success+'</strong> かい</div></section><section class="panel"><h2>トイレの きろく</h2>'+(events.length?'<ul class="event-list">'+events.slice(0,historyLimit).map((e)=>'<li>'+eventIcon(e.kind)+'<span class="event-copy"><strong>'+D.labels[e.kind]+'</strong><small>'+shortDate(e.at)+'　'+(e.normal?e.normal+'こ':'')+(e.gold?(e.normal?' ＋ ':'')+'うんちカード '+e.gold+'こ':'')+'</small></span>'+act('fix','なおす','mini-button',e.id)+'</li>').join('')+'</ul>'+(events.length>historyLimit?act('more-history','もっと みる','button secondary full'):''):'<p class="muted">まだ きろくは ありません。</p>')+'</section>';
     } else {
       content.innerHTML=profileArea+heading+tabs+stampGrid(p,'normal')+(pendingStamp?'':'<div class="main-action">'+act('stamp','<span aria-hidden="true">✦</span> スタンプを おす','button primary large')+'<small>おとなの ひとと いっしょに</small>'+act('pick-art','<span class="pick-art-icon">'+stampIcon(p.stamp)+'</span><span>えがらを えらぶ</span>','art-pick-button')+'</div>')+((p.poo==='gold' || p.cards.gold.marks.length || p.cards.gold.completed)?stampGrid(p,'gold'):'');
+      content.querySelectorAll('.filled .stamp-art').forEach(inkPrint);
     }
   }
   function ticketHTML(t,tearing=false) {
@@ -296,15 +297,68 @@
     target.focus({preventScroll:true});
     target.scrollIntoView({block:'nearest',inline:'nearest'});
   }
+  // Keep the same grain when reopening a card, without storing image data.
+  const grains=new Map();
+  function inkPrint(art,i) {
+    let seed=i+1;
+    for(const ch of art.parentElement.dataset.id||'')seed=(Math.imul(seed,31)+ch.charCodeAt(0))>>>0;
+    const wrap=document.createElement('span');
+    wrap.className='imprint';
+    art.replaceWith(wrap);
+    wrap.append(art);
+    wrap.style.transform='rotate('+(seed%11-5)+'deg)';
+    const key=seed%16;
+    if(!grains.has(key)){
+      const canvas=document.createElement('canvas');
+      canvas.width=canvas.height=128;
+      const ctx=canvas.getContext('2d');
+      if(!ctx)return;
+      ctx.fillRect(0,0,128,128);
+      ctx.globalCompositeOperation='destination-out';
+      let n=key+1;
+      const random=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);
+      for(let j=0;j<1600;j++){
+        const r=random()**3*1.65+.35;
+        ctx.globalAlpha=.15+random()*.85;
+        ctx.fillRect(random()*128,random()*128,r*1.35,r);
+      }
+      const fade=ctx.createRadialGradient(64,64,15,64,64,78);
+      fade.addColorStop(0,'transparent');
+      fade.addColorStop(1,'rgba(0,0,0,.32)');
+      ctx.globalAlpha=1;
+      ctx.fillStyle=fade;
+      ctx.fillRect(0,0,128,128);
+      grains.set(key,'url('+canvas.toDataURL()+')');
+    }
+    wrap.style.setProperty('--grain',grains.get(key));
+  }
+  let audio;
+  function prepareSound(){
+    try{
+      audio??=new AudioContext();
+      if(audio.state==='suspended')audio.resume().catch(()=>{});
+    }catch{}
+  }
   function playStampPress(arts) {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if(!arts.length)return;
+    const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if(audio?.state==='running'){
+      const t=audio.currentTime+(reduced?0:.29);
+      const note=audio.createOscillator(), volume=audio.createGain();
+      note.frequency.setValueAtTime(510,t);
+      note.frequency.exponentialRampToValueAtTime(145,t+.085);
+      volume.gain.setValueAtTime(0,t);
+      volume.gain.linearRampToValueAtTime(.15,t+.005);
+      volume.gain.exponentialRampToValueAtTime(.001,t+.13);
+      note.connect(volume).connect(audio.destination);
+      note.start(t);note.stop(t+.14);
+    }
+    if(reduced)return;
     arts.forEach((art,i)=>{
-      art.style.setProperty('--stamp-press-delay',Math.min(i,2)*22+'ms');
-      art.classList.add('stamp-press');
-      art.addEventListener('animationend',()=>{
-        art.classList.remove('stamp-press');
-        art.style.removeProperty('--stamp-press-delay');
-      },{once:true});
+      const host=art.parentElement;
+      host.style.setProperty('--delay',Math.min(i,3)*65+'ms');
+      host.classList.add('pressing');
+      setTimeout(()=>host.classList.remove('pressing'),950);
     });
   }
   function complete(result,fresh=false) {
@@ -317,6 +371,7 @@
       const rewards=tickets?'<p class="party-copy">ごほうびけんを もらったよ！</p><div class="party-rewards">'+tickets+'</div>':'';
       const stamp=fresh?'<span class="party-stamp">'+stampIcon(e.stamp)+'</span>':'';
       modal('party','おめでとう！','<div class="party" aria-hidden="true"><span class="party-confetti">'+picture('balloons.webp')+picture('gift.webp')+'</span> '+stamp+'</div><p class="party-copy">'+cardName+'が いっぱいに なったよ！</p>'+rewards+act('close',tickets?'ごほうびけんを みる':'カードに もどる','button primary full'));
+      if(fresh) dialogContent.querySelectorAll('.party-stamp .stamp-art').forEach(inkPrint);
       if (fresh) playStampPress(dialogContent.querySelectorAll('.party-stamp > *'));
     } else {
       close();
@@ -442,6 +497,7 @@
         pendingStamp=null;
         const target=content.querySelector('[data-act="place-stamp"]');
         if(target)target.disabled=true;
+        prepareSound();
         changed(s=>{
           const latest=s.profiles.find(x=>x.id===q.profile);
           const c=latest?.cards[q.pile];

@@ -2,7 +2,7 @@
 const scope=self.registration.scope;
 const prefix='toitore-shell:'+scope+':';
 // A distinct URL avoids promoting old HTTP-cached JS into a new offline shell.
-const revision='v0.1.16';
+const revision='v0.1.17';
 const cacheName=prefix+revision;
 const versioned=path=>path+'?v='+revision;
 const appPage=versioned('./index.html');
