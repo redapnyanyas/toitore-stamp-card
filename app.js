@@ -112,11 +112,27 @@
     catch(e) { if(onError)onError();showToast(e.message || '保存できませんでした。',true); }
     finally { working=false; controls.forEach(e=>{e.disabled=false;}); }
   }
+  const paperArt={animals:['rabbit','teddy'],cars:['train','car'],sweets:['candy','biscuit'],flowers:['tulip','tulip']};
+  function paperPicker(p,editing){
+    function row(name,title,labels,selected){
+      const choices=editing?labels:{random:'おまかせ',...labels};
+      const tiles=Object.entries(choices).map(([key,label])=>{
+        const thumb=key==='random'?'<b>？</b>':name==='design'
+          ?paperArt[key].map(file=>picture(file+'.webp')).join(''):'';
+        const pattern=name==='pattern'&&key!=='random'?' data-pattern="'+key+'"':'';
+        return '<label><input type="radio" name="'+name+'" value="'+key+'"'+(selected===key?' checked':'')+'><span><span class="paper-thumb" aria-hidden="true"'+pattern+'>'+thumb+'</span>'+label+'</span></label>';
+      }).join('');
+      return '<fieldset class="paper-row"><legend>'+title+'</legend><div>'+tiles+'</div></fieldset>';
+    }
+    return '<details class="form-detail paper-picker" data-theme="'+cardColor(p.color)+'"><summary>絵柄とデザインを選ぶ</summary>'+
+      row('design','絵柄',{animals:'どうぶつ',cars:'のりもの',sweets:'おかし',flowers:'おはな'},editing?p.design||'animals':'random')+
+      row('pattern','背景',{check:'チェック',dots:'みずたま',stripes:'しましま'},editing?p.pattern||'dots':'random')+'</details>';
+  }
   function stampGrid(p,pile) {
     const c=p.cards[pile], isGold=pile==='gold', empty=c.goal-c.marks.length;
     const paused=isGold && p.poo!=='gold', reward=paused?null:D.rewardFor(p,pile);
     const next=paused?'いまは おやすみちゅう':'あと <strong>'+empty+'</strong> こで '+(reward?'ごほうびけん':'かんせい');
-    const [left,right]=({animals:['rabbit','teddy'],cars:['train','car'],sweets:['candy','biscuit'],flowers:['tulip','tulip']})[p.design]||['rabbit','teddy'];
+    const [left,right]=paperArt[p.design]||paperArt.animals;
     const border='<div class="friends" aria-hidden="true">'+picture(left+'.webp')+picture(right+'.webp')+'</div>';
     const rewardHTML=reward?'<div class="card-bottom">'+rewardIcon(reward.type)+'<span><small>ごほうび</small> '+esc(reward.name)+'</span></div>':'';
     const links=D.stampEvents(state,p.id,pile);
@@ -280,9 +296,7 @@
     const score='<details class="form-detail"'+(p.poo==='gold'?' open':'')+'><summary>記録の付け方</summary><div class="detail-body"><label><span>うんちのボーナス</span><select name="poo" aria-describedby="poo-bonus-note">'+options({bonus:'通常カードで、うんちは1個多く',gold:'うんちは専用カードだけ'},p.poo==='gold'?'gold':'bonus')+'</select></label><p id="poo-bonus-note" class="muted small"></p><label class="check"><input type="checkbox" name="sit"'+(p.sit?' checked':'')+'><span>「座れた」も数える<small>オン：座れた1個、おしっこ2個。オフ：おしっこ1個。</small></span></label><fieldset id="gold-settings" class="settings-part gold-settings"'+(p.poo==='gold'?'':' hidden')+'><legend>うんち専用カード</legend><label><span>専用カードのゴールまでの数</span><select name="goldGoal">'+goalOptions(p.goldGoal)+'</select></label>'+rewardRow('goldReward','専用カードのごほうび')+'</fieldset></div></details>';
     const goalNote=id && (p.cards.normal.marks.length || p.cards.gold.marks.length)?'<p class="muted small">集め始めたカードのゴール変更は、次のカードから有効です。</p>':'';
     const rewardNote=id?'<p class="muted small">ごほうびの変更は、次にゴールしたときから有効です。発行済みの券は変わりません。</p>':'';
-    const patterns={check:'チェック',dots:'みずたま',stripes:'しましま'};
-    const patternOptions=options(id?patterns:{random:'おまかせ（作成時に決定）',...patterns},id?p.pattern||'dots':'random');
-    modal('profile',id?'カードの設定':'カードを作る','<form id="profile-form" class="card-form" data-id="'+esc(id||'')+'"><div class="form-pair form-first">'+name+goal+'</div>'+colorPicker(cardColor(p.color))+'<label>カードの絵柄<select name="design">'+options({animals:'どうぶつ',cars:'のりもの',sweets:'おかし',flowers:'おはな'},p.design||'animals')+'</select></label><label>カードの背景<select name="pattern">'+patternOptions+'</select></label><label class="check"><input type="checkbox" name="praise"'+(p.praise!==false?' checked':'')+'><span>スタンプにほめ言葉をつける</span></label>'+rewardRow('reward','ごほうび')+score+goalNote+rewardNote+'<div class="form-submit"><button type="submit" class="button primary full">'+(id?'保存する':'このカードで始める')+'</button></div></form>');
+    modal('profile',id?'カードの設定':'カードを作る','<form id="profile-form" class="card-form" data-id="'+esc(id||'')+'"><div class="form-pair form-first">'+name+goal+'</div>'+colorPicker(cardColor(p.color))+paperPicker(p,!!id)+'<label class="check"><input type="checkbox" name="praise"'+(p.praise!==false?' checked':'')+'><span>スタンプにほめ言葉をつける</span></label>'+rewardRow('reward','ごほうび')+score+goalNote+rewardNote+'<div class="form-submit"><button type="submit" class="button primary full">'+(id?'保存する':'このカードで始める')+'</button></div></form>');
     refreshProfileOptions();
   }
   function recordPanel(profileId, old=null) {
@@ -361,7 +375,7 @@
       ctx.fillRect(0,0,128,128);
       grains.set(key,'url('+canvas.toDataURL()+')');
     }
-    wrap.style.setProperty('--grain',grains.get(key));
+    edge.style.setProperty('--grain',grains.get(key));
   }
   let audio;
   function prepareSound(){
@@ -717,6 +731,7 @@
     const input=e.target;
     if(input.id==='stamp-input'){const file=input.files?.[0];input.value='';importArt(file);return;}
     if(input.id==='backup-input'){const file=input.files?.[0];input.value='';inspectBackup(file);return;}
+    if(mode==='profile' && input.name==='color')dialogContent.querySelector('.paper-picker').dataset.theme=cardColor(input.value);
     if(mode==='profile' && ['poo','sit','rewardEnabled','goldRewardEnabled'].includes(input.name)) refreshProfileOptions();
     if(mode==='profile' && ['rewardType','goldRewardType'].includes(input.name)){
       const icon=input.closest('.reward-preview')?.querySelector('img');
