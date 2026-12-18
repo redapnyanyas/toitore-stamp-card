@@ -180,7 +180,13 @@
         const row=Math.floor(Array.from(grid.children).indexOf(target)/5);
         grid.children[row*5].classList.add('pointer-space');
       }
-      content.querySelectorAll('.stamp-grid').forEach(grid=>grid.querySelectorAll('.filled .stamp-art').forEach(inkPrint));
+      const needed=new Set([...content.querySelectorAll('.stamp-detail')].map(b=>b.dataset.id));
+      const prints=new Map();
+      for(let i=state.events.length-1;i>=0&&needed.size;i--){
+        const e=state.events[i];
+        if(e.profile===p.id&&needed.delete(e.id))prints.set(e.id,e.print);
+      }
+      content.querySelectorAll('.stamp-grid').forEach(grid=>grid.querySelectorAll('.filled .stamp-art').forEach((art,i)=>inkPrint(art,i,prints.get(art.parentElement.dataset.id))));
     }
   }
   function ticketHTML(t,preview=false) {
@@ -238,14 +244,36 @@
     return D.presets[key]?.name || state.stamps.find(t=>t.id===key)?.name || 'ほし';
   }
   const activeArt=()=>state.stamps.filter(t=>!t.archived);
-  const shapes=['heart','star','sun','snow','cat','rabbit','bow','plane','trex','triceratops','longneck'].map(k=>'asobi_shape_'+k);
+  const shapes=['hearts','stars','crown','car','snow','cat','rabbit','bow','plane','trex','triceratops','longneck'].map(k=>'asobi_shape_'+k);
   const colors=Object.keys(D.presets).filter(k=>D.presets[k].group==='illustration');
+  const inkPalette={red:'#ff243e',blue:'#0089f5',yellow:'#ed9b00',green:'#00ac57',pink:'#ff308b',purple:'#913cff',orange:'#ff6500'};
+  const phrases=['できたね','やったね','すごい！','じょうず','はなまる','えらいね'];
+  const previews=new Map();
+  function setInk(panel,ink){
+    panel.dataset.ink=ink;
+    panel.querySelector('.shape-choices').style.setProperty('--stamp-ink',inkPalette[ink]);
+    panel.querySelectorAll('[data-act=ink]').forEach(btn=>btn.setAttribute('aria-pressed',String(btn.dataset.id===ink)));
+  }
   function chooseStamp(profileId,kind){
-    const groups=[['かたち',shapes],['カラー',colors],['カスタム',activeArt().map(t=>t.id)]];
+    const ink=cardColor(profile().color);
+    const groups=[['カスタム',activeArt().reverse().map(t=>t.id)],['かたち',shapes],['カラー',colors]];
+    const swatches=Object.keys(inkPalette).map(k=>'<button type="button" data-act="ink" data-id="'+k+'" aria-label="'+esc(D.cardColors[k])+'"></button>').join('');
     const sections=groups.filter(([,ids])=>ids.length).map(([name,ids])=>
-      '<section><h3>'+name+'</h3><div class="art-grid">'+ids.map(id=>
+      '<section class="'+(ids===shapes?'shape-choices':'picture-choices')+'"><div class="picker-head"><h3>'+name+'</h3>'+
+      (ids===shapes?'<div class="ink-picker" role="group" aria-label="いろ">'+swatches+'</div>':'')+
+      '</div><div class="art-grid">'+ids.map(id=>
         '<button type="button" data-act="choose-art" data-id="'+esc(id)+'" aria-label="'+esc(stampName(id))+'">'+stampIcon(id)+'</button>').join('')+'</div></section>').join('');
     modal('choose','スタンプを えらぼう','<div id="pick-once" data-profile="'+esc(profileId)+'" data-kind="'+esc(kind)+'">'+sections+'</div>'+act('change-kind','もどる','button secondary full'));
+    const panel=dialogContent.querySelector('#pick-once');
+    panel.querySelectorAll('[data-act=ink]').forEach(btn=>btn.style.setProperty('--ink',inkPalette[btn.dataset.id]));
+    setInk(panel,ink);
+    previews.clear();
+    panel.querySelectorAll('[data-act=choose-art]').forEach(btn=>{
+      const seed=crypto.getRandomValues(new Uint32Array(1))[0];
+      previews.set(btn.dataset.id,seed);
+      inkPrint(btn.firstElementChild,0,{seed});
+      if(profile().praise!==false)btn.setAttribute('aria-label',stampName(btn.dataset.id)+' '+phrases[seed%phrases.length]);
+    });
   }
   function customPanel(){
     const list=activeArt();
@@ -332,12 +360,12 @@
     }).join('');
     modal('record',old?'記録を修正':'なにが できたかな？','<p class="form-kid">'+esc(D.profileName(state,p))+'の記録'+(old?'　'+esc(fullDate.format(new Date(old.at))):'')+'</p><form id="record-form" data-profile="'+esc(profileId)+'" data-event="'+esc(old?.id||'')+'"><fieldset><legend class="visually-hidden">記録の種類</legend><div class="record-choices">'+buttons+'</div></fieldset>'+(old?'<button type="submit" class="button primary full">記録を修正する</button>':'')+'</form>'+(old&&D.lastEvent(state,profileId)?.id===old.id?act('undo-ask','この記録を取り消す','text-button danger',old.id):'')+(!old&&D.lastEvent(state,profileId)?act('fix-inside','同じ回の最後の記録を修正','text-button'):'') );
   }
-  function prepareStamp(id,kind,stamp) {
+  function prepareStamp(id,kind,stamp,print) {
     const p=profile();
     if (!p || p.id!==id) return;
     const points=D.points(p,kind), pile=points.normal?'normal':points.gold?'gold':null;
     if (!pile) {showToast('この種類は現在の設定では記録できません。',true);return;}
-    pendingStamp={profile:id,kind,stamp,pile,position:p.cards[pile].marks.length,completed:p.cards[pile].completed};
+    pendingStamp={profile:id,kind,stamp,print,pile,position:p.cards[pile].marks.length,completed:p.cards[pile].completed};
     clearTimeout(toastTimer);
     toastEl.hidden=true;
     view='card';
@@ -351,18 +379,20 @@
   }
   // Keep the same grain when reopening a card, without storing image data.
   const grains=new Map();
-  function inkPrint(art,i) {
+  function inkPrint(art,i,print) {
     let seed=i+1;
     for(const ch of art.parentElement.dataset.id||'')seed=(Math.imul(seed,31)+ch.charCodeAt(0))>>>0;
+    if(print)seed=print.seed;
     const wrap=document.createElement('span');
     wrap.className='imprint';
+    if(print?.ink&&D.colorOK(print.ink))wrap.style.setProperty('--stamp-ink',inkPalette[print.ink]);
     art.replaceWith(wrap);
     const edge=document.createElement('span');
     edge.className='ink-edge';
     edge.append(art);
     wrap.append(edge);
     if(profile().praise!==false){
-      const phrase=['できたね','やったね','すごい！','じょうず','はなまる','えらいね'][seed%6];
+      const phrase=phrases[seed%phrases.length];
       wrap.classList.add('praised');
       const words=document.createElement('span');
       words.className='words';
@@ -503,7 +533,7 @@
           cell.classList.add('filled');
           cell.dataset.id=e.id;
           cell.innerHTML=stampIcon(e.stamp);
-          inkPrint(cell.firstElementChild,pos);
+          inkPrint(cell.firstElementChild,pos,e.print);
           card.querySelector('.board-count').textContent=(pos+1)+' / '+grid.children.length;
           const left=grid.children.length-pos-1;
           status.textContent=left?'あと '+left+' こ':'いっぱい！';
@@ -615,11 +645,19 @@
     switch(a){
       case 'close': close(); break;
       case 'key': keypad(id); break;
+      case 'ink': {
+        const panel=dialogContent.querySelector('#pick-once');
+        if(mode==='choose'&&panel&&D.colorOK(id))setInk(panel,id);
+        break;
+      }
       case 'choose-art': {
         const panel=dialogContent.querySelector('#pick-once');
         if(mode!=='choose'||!p||p.id!==panel?.dataset.profile)break;
         if(!shapes.includes(id)&&!colors.includes(id)&&!activeArt().some(t=>t.id===id))break;
-        prepareStamp(p.id,panel.dataset.kind,id);
+        if(!previews.has(id))break;
+        const print={seed:previews.get(id)};
+        if(shapes.includes(id))print.ink=panel.dataset.ink;
+        prepareStamp(p.id,panel.dataset.kind,id,print);
         break;
       }
       case 'change-kind': if(mode==='choose'&&p)recordPanel(p.id);break;
@@ -671,7 +709,7 @@
           if(s.active!==q.profile || !c || c.marks.length!==q.position || c.completed!==q.completed || !D.points(latest,q.kind)[q.pile])
             throw Error('カードが変わりました。開き直してから、もう一度おしてください。');
           if(!Object.hasOwn(D.presets,q.stamp)&&!s.stamps.some(t=>t.id===q.stamp&&!t.archived))throw Error('絵柄を選び直してください。');
-          return D.record(s,q.profile,q.kind,false,{stamp:q.stamp});
+          return D.record(s,q.profile,q.kind,false,{stamp:q.stamp,print:q.print});
         },pressSequence,render);
         break;
       }

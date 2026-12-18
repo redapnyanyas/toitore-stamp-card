@@ -23,6 +23,13 @@
     rainbow: { art: 'asobi-stamps/art-rainbow.png', name: 'にじ' }
   };
   Object.assign(presets, {"asobi_shape_heart":{"name":"ハート","group":"shape","art":"asobi-stamps/shape-heart.svg"},"asobi_shape_star":{"name":"ほし","group":"shape","art":"asobi-stamps/shape-star.svg"},"asobi_shape_flower":{"name":"はな","group":"shape","art":"asobi-stamps/shape-flower.svg"},"asobi_shape_moon":{"name":"みかづき","group":"shape","art":"asobi-stamps/shape-moon.svg"},"asobi_shape_leaf":{"name":"はっぱ","group":"shape","art":"asobi-stamps/shape-leaf.svg"},"asobi_shape_snow":{"name":"ゆき","group":"shape","art":"asobi-stamps/shape-snow.svg"},"asobi_shape_cloud":{"name":"くも","group":"shape","art":"asobi-stamps/shape-cloud.svg"},"asobi_shape_sun":{"name":"たいよう","group":"shape","art":"asobi-stamps/shape-sun.svg"},"asobi_shape_sparkle":{"name":"キラキラ","group":"shape","art":"asobi-stamps/shape-sparkle.svg"},"asobi_shape_fire":{"name":"ほのお","group":"shape","art":"asobi-stamps/shape-fire.svg"},"asobi_shape_house":{"name":"おうち","group":"shape","art":"asobi-stamps/shape-house.svg"},"asobi_shape_cat":{"name":"ねこ","group":"shape","art":"asobi-stamps/shape-cat.png","mask":true},"asobi_shape_rabbit":{"name":"うさぎ","group":"shape","art":"asobi-stamps/shape-rabbit.png","mask":true},"asobi_shape_bow":{"name":"りぼん","group":"shape","art":"asobi-stamps/shape-bow.png","mask":true},"asobi_shape_plane":{"name":"ひこうき","group":"shape","art":"asobi-stamps/shape-plane.png","mask":true},"asobi_shape_triceratops":{"name":"トリケラトプス","group":"shape","art":"asobi-stamps/shape-triceratops.png","mask":true},"asobi_shape_longneck":{"name":"ブラキオサウルス","group":"shape","art":"asobi-stamps/shape-longneck.png","mask":true},"asobi_shape_trex":{"name":"ティラノサウルス","group":"shape","art":"asobi-stamps/shape-trex.png","mask":true},"asobi_art_police":{"name":"パトカー","group":"illustration","art":"asobi-stamps/art-police.png"},"asobi_art_ambulance":{"name":"きゅうきゅうしゃ","group":"illustration","art":"asobi-stamps/art-ambulance.png"},"asobi_art_firetruck":{"name":"しょうぼうしゃ","group":"illustration","art":"asobi-stamps/art-firetruck.png"},"asobi_art_rainbow":{"name":"にじ","group":"illustration","art":"asobi-stamps/art-rainbow.png"},"asobi_art_rocket":{"name":"ロケット","group":"illustration","art":"asobi-stamps/art-rocket.png"},"asobi_art_cake":{"name":"ケーキ","group":"illustration","art":"asobi-stamps/art-cake.png"},"asobi_art_penguin":{"name":"ペンギン","group":"illustration","art":"asobi-stamps/art-penguin.png"},"asobi_art_cherry":{"name":"さくらんぼ","group":"illustration","art":"asobi-stamps/art-cherry.png"},"asobi_art_strawberry":{"name":"いちご","group":"illustration","art":"asobi-stamps/art-strawberry.png"}});
+  // Keep the older single hearts, stars and sun available to saved cards.
+  for(const [id,name] of Object.entries({hearts:'ハート',stars:'ほし',car:'くるま',crown:'おうかん'})){
+    presets['asobi_shape_'+id]={name,group:'shape',art:'asobi-stamps/shape-'+id+'.webp'};
+  }
+  for(const [id,name] of Object.entries({cupcake:'チョコとベリーのカップケーキ',shinkansen:'しんかんせん',excavator:'ショベルカー',ice:'にだんアイス',shooting:'ながれぼし',pancakes:'ホットケーキ'})){
+    presets['asobi_art_'+id]={name,group:'illustration',art:'asobi-stamps/art-'+id+'.webp'};
+  }
   const max = { profiles: 12, events: 50000, coupons: 10000, stamps: 120, cardFile: 64 * 1024 * 1024, backupFile: 64 * 1024 * 1024 };
   const has = (o, a) => Object.prototype.hasOwnProperty.call(o, a);
   const uid = () => {
@@ -124,7 +131,13 @@
     for (let i=state.events.length-1;i>=0;i--) if (state.events[i].profile === profileId) return state.events[i];
     return null;
   };
-  function record(state, profileId, kind, diaper, { id=uid(), at=new Date().toISOString(), couponId=uid, stamp, priorPoints }={}) {
+  // The selection preview, every mark and later redraws use the same print parameters.
+  function printFields(print){
+    if(print===undefined)return {};
+    validate(obj(print)&&num(print.seed,0,4294967295)&&(print.ink===undefined||colorOK(print.ink)));
+    return {print:{seed:print.seed,...(print.ink?{ink:print.ink}:{})}};
+  }
+  function record(state, profileId, kind, diaper, { id=uid(), at=new Date().toISOString(), couponId=uid, stamp, print, priorPoints }={}) {
     const p = fetchProfile(state, profileId);
     const markArt=stamp===undefined?p.stamp:stamp;
     validate(kinds.includes(kind) && typeof diaper === 'boolean' && idOK(id) && dateOK(at) && stampOK(markArt,state));
@@ -132,7 +145,7 @@
     const awarded = priorPoints || points(p,kind);
     validate(awarded.normal > 0 || awarded.gold > 0, '「すわれた」の記録は、せっていでオンにしてください。');
     const made = [], finished = [];
-    const event = { id, profile: profileId, at, kind, diaper: kind !== 'sit' && kind !== 'other' && diaper, ...awarded, stamp:markArt, before:snapshot(p), issued: [] };
+    const event = { id, profile: profileId, at, kind, diaper: kind !== 'sit' && kind !== 'other' && diaper, ...awarded, stamp:markArt,...printFields(print), before:snapshot(p), issued: [] };
     for (const pile of ['normal','gold']) {
       const c = p.cards[pile];
       const nextGoal = pile === 'gold' ? p.goldGoal : p.goal;
@@ -191,7 +204,7 @@
     validate(pointsNow.normal+pointsNow.gold>0,'この種類は現在の設定では記録できません。');
     if(at===events.length-1){
       undo(state,profileId,eventId);
-      return record(state,profileId,kind,diaper,{id:old.id,at:old.at,stamp:stamp??old.stamp,priorPoints:old.kind===kind?{normal:old.normal,gold:old.gold}:undefined});
+      return record(state,profileId,kind,diaper,{id:old.id,at:old.at,stamp:stamp??old.stamp,print:old.print,priorPoints:old.kind===kind?{normal:old.normal,gold:old.gold}:undefined});
     }
     validate(!state.coupons.some(c=>c.source===eventId&&c.usedAt),'この記録で発行した券は使用済みのため、種類は変更できません。');
     const message='過去のカードの達成や券に影響するため、種類は変更できません。';
@@ -329,7 +342,7 @@
       validate(obj(e) && idOK(e.id) && !eventIds.has(e.id) && profileIds.has(e.profile) && dateOK(e.at) && kinds.includes(e.kind) && typeof e.diaper==='boolean' && !(e.diaper && e.kind==='sit'));
       validate(num(e.normal,0,3) && num(e.gold,0,1) && e.normal+e.gold>0 && Array.isArray(e.issued) && e.issued.length <= 2 && e.issued.every(idOK) && new Set(e.issued).size===e.issued.length);
       validate(e.stamp===undefined || stampOK(e.stamp,out));
-      eventIds.add(e.id); out.events.push({id:e.id,profile:e.profile,at:e.at,kind:e.kind,diaper:e.diaper,normal:e.normal,gold:e.gold,...(e.stamp===undefined?{}:{stamp:e.stamp}),before:cleanCards(e.before),issued:e.issued.slice()});
+      eventIds.add(e.id); out.events.push({id:e.id,profile:e.profile,at:e.at,kind:e.kind,diaper:e.diaper,normal:e.normal,gold:e.gold,...(e.stamp===undefined?{}:{stamp:e.stamp}),...printFields(e.print),before:cleanCards(e.before),issued:e.issued.slice()});
     }
     const byEvent=new Map(out.events.map(e=>[e.id,e]));
     for (const t of s.coupons) {
