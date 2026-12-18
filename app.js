@@ -157,7 +157,7 @@
       const success=events.filter(x=>x.kind!=='sit'&&x.kind!=='other').length;
       content.innerHTML=profileArea+heading+tabs+'<section class="stats" aria-label="いままでの きろく"><div><span>'+picture('toilet.svg')+' トイレで でた</span><strong>'+success+'</strong> かい</div></section><section class="panel"><h2>できたことの きろく</h2>'+(events.length?'<ul class="event-list">'+events.slice(0,historyLimit).map((e)=>'<li>'+eventIcon(e.kind)+'<span class="event-copy"><strong>'+D.labels[e.kind]+'</strong><small>'+shortDate(e.at)+'　'+(e.normal?e.normal+'こ':'')+(e.gold?(e.normal?' ＋ ':'')+'うんちカード '+e.gold+'こ':'')+'</small></span>'+act('fix','なおす','mini-button',e.id)+'</li>').join('')+'</ul>'+(events.length>historyLimit?act('more-history','もっと みる','button secondary full'):''):'<p class="muted">まだ きろくは ありません。</p>')+'</section>';
     } else {
-      content.innerHTML=profileArea+heading+tabs+stampGrid(p,'normal')+(pendingStamp?'':'<div class="main-action">'+act('stamp','<span aria-hidden="true">✦</span> スタンプを おす','button primary large')+'<small>おとなの ひとと いっしょに</small>'+act('pick-art','<span class="pick-art-icon">'+stampIcon(p.stamp)+'</span><span>えがらを えらぶ</span>','art-pick-button')+'</div>')+((p.poo==='gold' || p.cards.gold.marks.length || p.cards.gold.completed)?stampGrid(p,'gold'):'');
+      content.innerHTML=profileArea+heading+tabs+stampGrid(p,'normal')+(pendingStamp?'':'<div class="main-action">'+act('stamp','<span aria-hidden="true">✦</span> スタンプを おす','button primary large')+'<small>おとなの ひとと いっしょに</small>'+act('pick-art','<span class="pick-art-icon">'+stampIcon(nextStamp(p.stamp))+'</span><span>えがらを えらぶ</span>','art-pick-button')+'</div>')+((p.poo==='gold' || p.cards.gold.marks.length || p.cards.gold.completed)?stampGrid(p,'gold'):'');
       const target=content.querySelector('.stamp-target');
       if(target){
         const grid=target.parentElement;
@@ -221,22 +221,27 @@
   function stampName(key) {
     return D.presets[key]?.name || state.stamps.find(t=>t.id===key)?.name || 'ほし';
   }
+  // Retain retired artwork for old cards and backups only.
+  function nextStamp(id){
+    if(id==='heart')return 'asobi_shape_heart';
+    if(D.presets[id]?.group==='shape'||state.stamps.some(t=>t.id===id))return id;
+    return D.defaults().stamp;
+  }
   function stampChoices(p,child=false) {
+    const current=nextStamp(p.stamp);
     const groups=[
       {id:'shape',label:'かたち',stamps:Object.entries(D.presets).filter(([,t])=>t.group==='shape')},
-      {id:'illustration',label:'イラスト',stamps:Object.entries(D.presets).filter(([,t])=>t.group==='illustration')},
-      {id:'classic',label:'そのほか',stamps:Object.entries(D.presets).filter(([,t])=>!t.group)},
       {id:'custom',label:'ついかした え',stamps:state.stamps.map(t=>[t.id,t])}
     ].filter(g=>g.stamps.length);
-    const selected=groups.find(g=>g.stamps.some(([k])=>k===p.stamp))?.id||'shape';
+    const selected=groups.find(g=>g.stamps.some(([k])=>k===current))?.id||'shape';
     const tabs='<div class="stamp-groups" role="group" aria-label="'+(child?'えがらの しゅるい':'スタンプの種類')+'">'+groups.map(g=>'<button type="button" data-act="stamp-group" data-id="'+g.id+'" aria-pressed="'+(g.id===selected)+'">'+g.label+'</button>').join('')+'</div>';
     const choices=groups.map(g=>'<div class="stamp-choices" data-stamp-group="'+g.id+'"'+(g.id===selected?'':' hidden')+'>'+g.stamps.map(([k,t])=>{
       const face='<span class="choice-tile-face"><span class="tile-icon">'+stampIcon(k)+'</span><span class="tile-name">'+esc(t.name)+'</span></span>';
       return child
-        ? '<button type="button" class="choice-tile child-choice" data-act="choose-art" data-id="'+esc(k)+'" aria-label="'+esc(t.name)+'" aria-pressed="'+(k===p.stamp)+'">'+face+'</button>'
-        : '<label class="choice-tile"><input type="radio" required name="visitStamp" value="'+esc(k)+'"'+(k===p.stamp?' checked':'')+'>'+face+'</label>';
+        ? '<button type="button" class="choice-tile child-choice" data-act="choose-art" data-id="'+esc(k)+'" aria-label="'+esc(t.name)+'" aria-pressed="'+(k===current)+'">'+face+'</button>'
+        : '<label class="choice-tile"><input type="radio" required name="visitStamp" value="'+esc(k)+'"'+(k===current?' checked':'')+'>'+face+'</label>';
     }).join('')+'</div>').join('');
-    return tabs+choices;
+    return groups.length>1?tabs+choices:choices;
   }
   function artPicker(p) {
     modal('child-art','スタンプを えらぼう','<p class="muted picker-note">つぎに おす スタンプが かわるよ。</p><div id="child-art-picker" data-profile="'+esc(p.id)+'">'+stampChoices(p,true)+'</div>');
@@ -285,7 +290,7 @@
       const count=old?.kind===k?old:D.points(p,k);
       return '<label class="record-choice"><input type="radio" name="kind" value="'+k+'" required'+(selected===k?' checked':'')+'><span>'+eventIcon(k)+'<strong>'+(k==='sit'&&!old?'すわれた':D.labels[k])+'</strong><small>'+(count.normal?count.normal+'個':'')+(count.gold?(count.normal?' ＋ ':'')+'専用カード1個':'')+'</small></span></label>';
     }).join('');
-    const stamp=old?.stamp||p.stamp;
+    const stamp=old?.stamp||nextStamp(p.stamp);
     const visitArt='<details class="form-detail"><summary>この回の スタンプ <span class="chosen-art" id="visit-art">'+stampIcon(stamp)+'<span>'+esc(stampName(stamp))+'</span></span></summary><fieldset class="detail-body"><legend class="visually-hidden">この回の スタンプ</legend>'+stampChoices({...p,stamp})+'</fieldset></details>';
     modal('record',old?'記録を修正':'なにが できたかな？','<p class="form-kid">'+esc(D.profileName(state,p))+'の記録'+(old?'　'+esc(fullDate.format(new Date(old.at))):'')+'</p><form id="record-form" data-profile="'+esc(profileId)+'" data-event="'+esc(old?.id||'')+'"><fieldset><legend class="visually-hidden">記録の種類</legend><div class="record-choices">'+buttons+'</div></fieldset>'+(old?'':visitArt)+'<button type="submit" class="button primary full">'+(old?'記録を修正する':'この スタンプに する')+'</button></form>'+(old&&D.lastEvent(state,profileId)?.id===old.id?act('undo-ask','この記録を取り消す','text-button danger',old.id):'')+(!old&&D.lastEvent(state,profileId)?act('fix-inside','同じ回の最後の記録を修正','text-button'):'') );
   }
