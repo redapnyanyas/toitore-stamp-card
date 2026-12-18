@@ -82,7 +82,8 @@
     validate(stampOK(stamp,state),'選んだスタンプが見つかりません。');
     p.stamp=stamp;
   }
-  const cleanConfig = c => ({ design:['animals','cars','sweets','flowers'].includes(c.design)?c.design:'animals', praise:c.praise!==false, name: c.name.trim()?c.name:'', sit: c.sit, poo: c.poo, goal: c.goal, goldGoal: c.goldGoal, stamp: c.stamp, ...(c.color===undefined?{}:{color:c.color}), rewardEnabled: c.rewardEnabled!==false, goldRewardEnabled: c.goldRewardEnabled!==false, reward: { type: c.reward.type, name: c.reward.name }, goldReward: { type: c.goldReward.type, name: c.goldReward.name } });
+  const patterns=['check','dots','stripes'];
+  const cleanConfig = c => ({ pattern:patterns.includes(c.pattern)?c.pattern:'dots', design:['animals','cars','sweets','flowers'].includes(c.design)?c.design:'animals', praise:c.praise!==false, name: c.name.trim()?c.name:'', sit: c.sit, poo: c.poo, goal: c.goal, goldGoal: c.goldGoal, stamp: c.stamp, ...(c.color===undefined?{}:{color:c.color}), rewardEnabled: c.rewardEnabled!==false, goldRewardEnabled: c.goldRewardEnabled!==false, reward: { type: c.reward.type, name: c.reward.name }, goldReward: { type: c.goldReward.type, name: c.goldReward.name } });
   function saveProfile(state, id, data, newId = uid()) {
     validate(configOK(data,state), 'お名前やカードの設定をご確認ください。');
     const previous = id?fetchProfile(state,id):null;
@@ -90,6 +91,9 @@
     validate((goalChoices.includes(data.goal) || data.goal===previous?.goal)
       && (goalChoices.includes(data.goldGoal) || data.goldGoal===previous?.goldGoal),'ゴールは5個きざみで選んでください。');
     const c = cleanConfig(data);
+    if(!patterns.includes(data.pattern)){
+      c.pattern=previous ? previous.pattern||'dots' : patterns[Math.floor(Math.random()*patterns.length)];
+    }
     if (!id) {
       validate(state.profiles.length < max.profiles && idOK(newId) && !state.profiles.some(x => x.id===newId), 'この端末に追加できる人数の上限に達しました。');
       state.profiles.push({ id: newId, color: defaultColor, ...c, cards: { normal: card(c.goal), gold: card(c.goldGoal) } });

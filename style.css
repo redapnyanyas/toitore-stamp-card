@@ -303,7 +303,7 @@ form label small{font-weight:600;font-size:.75rem;color:var(--muted)}
 .ticket-shell .ticket .ticket-use.mini-button{background:var(--accent);color:white;border-color:var(--accent)}
 :root[data-theme] .key:active{box-shadow:inset 0 0 0 2px var(--accent)}
 :root[data-theme] .toast:not(.error){background:var(--accent)}
-:root[data-theme] .stamp-card{background:linear-gradient(180deg,var(--purple-pale),var(--bg) 64%);border-color:var(--line)}
+
 :root[data-theme] .mark.empty{background:#fffd;border-color:var(--line)}
 :root[data-theme] .mark.next{background:var(--purple-pale);border-color:var(--accent)}
 .stamp-detail{all:unset;box-sizing:border-box;cursor:pointer;width:100%;height:100%;display:grid;place-items:center;touch-action:manipulation}
@@ -346,7 +346,20 @@ form label small{font-weight:600;font-size:.75rem;color:var(--muted)}
 .words span:last-child{transform:translateY(18%) rotate(13deg)}
 .mark.empty button{all:unset;display:grid;place-items:center;width:100%;height:100%;cursor:pointer;touch-action:manipulation}
 .mark.empty button:focus-visible{outline:3px solid var(--accent);outline-offset:-4px}
-.stamp-card{background:radial-gradient(circle,var(--purple-pale) 1.8px,transparent 2px) 0 0/17px 17px,#fff;border:2px solid var(--line)}
+.stamp-card[data-pattern]{
+  --wash:color-mix(in srgb,var(--stamp-ink) 8%,transparent);
+  background-color:white;border-width:2px;border-color:var(--line);
+  background-image:radial-gradient(circle,var(--purple-pale) 2.6px,transparent 3px),radial-gradient(circle,var(--purple-pale) 2.6px,transparent 3px);
+  background-size:24px 24px;background-position:0 0,12px 12px
+}
+.stamp-card[data-pattern=check]{
+  background-image:linear-gradient(90deg,var(--wash) 50%,transparent 50%),linear-gradient(var(--wash) 50%,transparent 50%);
+  background-position:0 0
+}
+.stamp-card[data-pattern=stripes]{
+  background-image:linear-gradient(135deg,var(--wash) 25%,transparent 25% 50%,var(--wash) 50% 75%,transparent 75%);
+  background-size:32px 32px
+}
 .card-heading{padding-left:clamp(45px,14vw,77px)}
 .card-heading .sky,.card-heading .balloons{position:absolute;object-fit:contain}
 .sky{left:-3px;top:9px;width:clamp(43px,14vw,76px);height:55px;transform:rotate(-10deg)}
