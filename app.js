@@ -123,7 +123,7 @@
     const pending=pendingStamp?.profile===p.id && pendingStamp.pile===pile && pendingStamp.position===c.marks.length?pendingStamp:null;
     const prompt=pending?'<div class="stamp-ready"><p role="status" id="stamp-instruction">ここを おしてね！</p>'+act('cancel-stamp','やめる','mini-button')+'</div>':'';
     const emptyMark=i=>i===c.marks.length && pending
-      ? '<li class="mark next stamp-target"><button type="button" data-act="place-stamp" data-id="'+pile+'" aria-label="'+(i+1)+'ばんに スタンプを おす" aria-describedby="stamp-instruction">'+stampIcon(pending.stamp)+'<span class="stamp-place-label" aria-hidden="true">ここ</span></button></li>'
+      ? '<li class="mark next stamp-target"><button type="button" data-act="place-stamp" data-id="'+pile+'" aria-label="'+(i+1)+'ばんに スタンプを おす" aria-describedby="stamp-instruction"><span class="stamp-place-label" aria-hidden="true">ここ</span></button></li>'
       : '<li class="mark empty'+(i===c.marks.length?' next':'')+'">'+(pendingStamp||paused?'<span>'+(i+1)+'</span>':'<button type="button" data-act="stamp" aria-label="'+(i+1)+'ばんから きろくを えらぶ">'+(i+1)+'</button>')+'</li>';
     const marks=Array.from({length:c.goal},(_,i)=>i<c.marks.length
       ? '<li class="mark filled">'+(links[i]?'<button type="button" class="stamp-detail" data-act="stamp-detail" data-id="'+esc(links[i])+'" aria-label="'+(i+1)+'ばんの スタンプの きろく"'+(pendingStamp?' disabled':'')+'>'+stampIcon(c.marks[i])+'</button>':stampIcon(c.marks[i]))+'</li>'
@@ -158,15 +158,20 @@
       content.innerHTML=profileArea+heading+tabs+'<section class="stats" aria-label="いままでの きろく"><div><span>'+picture('toilet.svg')+' トイレで でた</span><strong>'+success+'</strong> かい</div></section><section class="panel"><h2>できたことの きろく</h2>'+(events.length?'<ul class="event-list">'+events.slice(0,historyLimit).map((e)=>'<li>'+eventIcon(e.kind)+'<span class="event-copy"><strong>'+D.labels[e.kind]+'</strong><small>'+shortDate(e.at)+'　'+(e.normal?e.normal+'こ':'')+(e.gold?(e.normal?' ＋ ':'')+'うんちカード '+e.gold+'こ':'')+'</small></span>'+act('fix','なおす','mini-button',e.id)+'</li>').join('')+'</ul>'+(events.length>historyLimit?act('more-history','もっと みる','button secondary full'):''):'<p class="muted">まだ きろくは ありません。</p>')+'</section>';
     } else {
       content.innerHTML=profileArea+heading+tabs+stampGrid(p,'normal')+(pendingStamp?'':'<div class="main-action">'+act('stamp','<span aria-hidden="true">✦</span> スタンプを おす','button primary large')+'<small>おとなの ひとと いっしょに</small>'+act('pick-art','<span class="pick-art-icon">'+stampIcon(p.stamp)+'</span><span>えがらを えらぶ</span>','art-pick-button')+'</div>')+((p.poo==='gold' || p.cards.gold.marks.length || p.cards.gold.completed)?stampGrid(p,'gold'):'');
+      const target=content.querySelector('.stamp-target');
+      if(target){
+        const grid=target.parentElement;
+        const row=Math.floor(Array.from(grid.children).indexOf(target)/5);
+        grid.children[row*5].classList.add('pointer-space');
+      }
       content.querySelectorAll('.stamp-grid').forEach(grid=>grid.querySelectorAll('.filled .stamp-art').forEach(inkPrint));
     }
   }
-  function ticketHTML(t,tearing=false) {
+  function ticketHTML(t,preview=false) {
     const status=t.usedAt?'つかった：'+shortDate(t.usedAt):'もらった：'+shortDate(t.issuedAt);
     const color=cardColor(state.profiles.find(p=>p.id===t.profile)?.color);
     const stubIcon=picture('ticket.svg');
-    const stub=t.usedAt && tearing===true?'<span class="ticket-stub" aria-hidden="true">'+stubIcon+'</span>':'';
-    return '<div class="ticket-shell'+(t.pile==='gold'?' special':'')+(stub?' tear-ticket':'')+'" data-ticket-color="'+color+'" data-reward-type="'+t.type+'"><article class="ticket'+(t.usedAt?' spent':' intact')+'"><div class="ticket-picture"><img loading="eager" src="./reward-art/'+t.type+'.webp" alt="'+D.rewardTypes[t.type].name+'の え" width="720" height="368" draggable="false"></div><div class="ticket-details"><small class="ticket-kind">'+(t.pile==='gold'?'とくべつ ごほうびけん':'ごほうびけん')+'</small><h3>'+esc(t.name)+'</h3><div class="ticket-actions"><small>'+status+'</small>'+(t.usedAt?'<span class="used-stamp">つかった</span>':act('use','つかう','mini-button ticket-use',t.id))+'</div></div></article>'+(!t.usedAt?'<span class="ticket-counterfoil" aria-hidden="true">'+stubIcon+'</span>':'')+stub+'</div>';
+    return '<div class="ticket-shell'+(t.pile==='gold'?' special':'')+'" data-ticket-color="'+color+'" data-reward-type="'+t.type+'"><article class="ticket'+(t.usedAt?' spent':' intact')+'"><div class="ticket-picture"><img loading="eager" src="./reward-art/'+t.type+'.webp" alt="'+D.rewardTypes[t.type].name+'の え" width="720" height="368" draggable="false"></div><div class="ticket-details"><small class="ticket-kind">'+(t.pile==='gold'?'とくべつ ごほうびけん':'ごほうびけん')+'</small><h3>'+esc(t.name)+'</h3><div class="ticket-actions"><small>'+status+'</small>'+(t.usedAt?'<span class="used-stamp">つかった</span>':preview?'':act('use','つかう','mini-button ticket-use',t.id))+'</div></div></article>'+(!t.usedAt?'<span class="ticket-counterfoil" aria-hidden="true">'+stubIcon+'</span>':'')+'</div>';
   }
   function modal(which,title,body) {
     if(which!=='use')pendingCoupon=null;
@@ -299,7 +304,7 @@
     focusBefore=target;
     close();
     target.focus({preventScroll:true});
-    target.scrollIntoView({block:'nearest',inline:'nearest'});
+    target.scrollIntoView({block:'center',inline:'nearest'});
   }
   // Keep the same grain when reopening a card, without storing image data.
   const grains=new Map();
@@ -309,7 +314,10 @@
     const wrap=document.createElement('span');
     wrap.className='imprint';
     art.replaceWith(wrap);
-    wrap.append(art);
+    const edge=document.createElement('span');
+    edge.className='ink-edge';
+    edge.append(art);
+    wrap.append(edge);
     if(profile().praise!==false){
       const phrase=['できたね','やったね','すごい！','じょうず','はなまる','えらいね'][seed%6];
       wrap.classList.add('praised');
@@ -357,15 +365,56 @@
   }
   function tearSound(){
     if(audio?.state!=='running')return;
-    const b=audio.createBuffer(1,Math.floor(audio.sampleRate*.48),audio.sampleRate);
+    const b=audio.createBuffer(1,Math.floor(audio.sampleRate*.85),audio.sampleRate);
     const samples=b.getChannelData(0);
     for(let i=0;i<samples.length;i++){
       const t=i/audio.sampleRate;
-      samples[i]=(Math.random()-.5)*.14*(1-t/.48)*(.2+.8*Math.pow(Math.cos(96*t),6));
+      samples[i]=(Math.random()-.5)*.14*(1-.45*t/.85)*(.2+.8*Math.pow(Math.cos(75*t),6));
     }
     const source=audio.createBufferSource(), filter=audio.createBiquadFilter();
     filter.type='bandpass';filter.frequency.value=2600;
     source.buffer=b;source.connect(filter).connect(audio.destination);source.start();
+  }
+  async function tearTicket(t){
+    const shell=dialogContent.querySelector('.redeem-preview .ticket-shell');
+    const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+    try{
+      if(!shell||reduce)return;
+      const stub=shell.querySelector('.ticket-counterfoil');
+      const ticket=shell.querySelector('.ticket');
+      const flap=stub.cloneNode(true);
+      flap.className='ticket-stub';
+      shell.append(flap);
+
+      const width=stub.offsetWidth;
+      // Reveal successive teeth on both sides of the same perforation.
+      const steps=20;
+      const points=Array.from({length:steps+1},(_,i)=>[i%2?6:0,100*i/steps]);
+      ticket.classList.add('cutting');
+      dialogContent.querySelector('[data-act=use-confirm]').textContent='きりとりちゅう…';
+      tearSound();
+      const start=performance.now();
+      await new Promise(done=>{
+        function draw(now){
+          const f=Math.min(1,(now-start)/850);
+          const y=100*f;
+          const path=points.filter(([,v])=>v<=y);
+          const seam=path.map(([x,v])=>'calc(100% - '+(width+x)+'px) '+v+'%');
+          ticket.style.clipPath='polygon(0 0,'+seam.join(',')+',calc(100% - '+width+'px) '+y+'%,100% '+y+'%,100% 100%,0 100%)';
+          stub.style.clipPath='inset('+y+'% 0 0 0)';
+          const edge=path.reverse().map(([x,v])=>(6-x)+'px '+v+'%');
+          flap.style.clipPath='polygon(100% 0,100% '+y+'%,6px '+y+'%,'+edge.join(',')+')';
+          flap.style.transformOrigin='6px '+y+'%';
+          flap.style.transform='skewX(-'+(8+2*Math.sin(f*30))+'deg)';
+          if(f<1)requestAnimationFrame(draw);else done();
+        }
+        requestAnimationFrame(draw);
+      });
+      await flap.animate([{transform:'skewX(-8deg)',opacity:1},{transform:'translate(12px,30px) rotate(15deg)',opacity:1},{transform:'translate(-24px,120px) rotate(36deg)',opacity:0}],{duration:470,easing:'ease-in',fill:'forwards'}).finished;
+    }catch(err){console.warn('Ticket animation skipped',err);}
+    finally{
+      modal('torn','ごほうびけんを つかったよ！',ticketHTML(t)+act('close','とじる','button primary full'));
+    }
   }
   function pop(){
     if(audio?.state!=='running')return;
@@ -414,7 +463,8 @@
           const motion=tool.animate([{transform:from,opacity:last?1:0},{transform:at+' translateY(-28px)',opacity:1,offset:.55},{transform:at+' scale(1.04,.92)',opacity:1}],{duration:last?175:285,fill:'forwards',easing:'ease-in'});
           await motion.finished;
           pop();
-          cell.className='mark filled';
+          cell.classList.remove('next','stamp-target','empty');
+          cell.classList.add('filled');
           cell.dataset.id=e.id;
           cell.innerHTML=stampIcon(e.stamp);
           inkPrint(cell.firstElementChild,pos);
@@ -587,7 +637,7 @@
         const t=D.couponsForProfile(state,p.id).find(x=>x.id===id&&!x.usedAt);
         if(!t||p.id!==state.active){close();showToast('この券は使えません。',true);return;}
         pendingCoupon={profile:p.id,id:t.id};
-        modal('use','ほんとうに つかう？','<p class="use-title">'+rewardIcon(t.type)+esc(t.name)+'</p><p class="muted">'+esc(profileLabel(p))+'の ごほうびけん。いちど つかうと なくなるよ。</p>'+act('use-confirm','つかう','button primary full',t.id));
+        modal('use','ほんとうに つかう？','<div class="redeem-preview">'+ticketHTML(t,true)+'</div><p class="muted">'+esc(profileLabel(p))+'の ごほうびけん。いちど つかうと なくなるよ。</p>'+act('use-confirm','つかう','button primary full',t.id));
       }break;
       case 'use-confirm': {
         prepareSound();
@@ -596,7 +646,7 @@
           changed(s=>{
             if(s.active!==request.profile)throw Error('別のカードに切り替わりました。開き直してから、もう一度ためしてください。');
             return D.redeem(s,request.profile,id);
-          },t=>{tearSound();modal('torn','ごほうびけんを つかったよ！',ticketHTML(t,true)+act('close','とじる','button primary full'));});
+          },tearTicket);
         break;
       }
       case 'backup': case 'restore-backup-first': saveBackup();break;

@@ -9,7 +9,7 @@
   const kinds = ['sit', 'pee', 'poo', 'other', 'both'];
   const labels = { other:'そのた', sit: 'すわれた', pee: 'おしっこ', poo: 'うんち', both: 'おしっことうんち' };
   const rewardTypes = {
-    snack: { art: 'biscuit.webp', name: 'おかし' }, fruit: { art: 'strawberry.webp', name: 'フルーツ' },
+    snack: { art: 'candy.webp', name: 'おかし' }, fruit: { art: 'strawberry.webp', name: 'フルーツ' },
     meal: { art: 'onigiri.webp', name: 'ごはん' }, outing: { art: 'travel.webp', name: 'おでかけ' },
     toy: { art: 'teddy.webp', name: 'おもちゃ' }
   };
