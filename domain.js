@@ -6,8 +6,8 @@
   'use strict';
   const schema = 'toitore-stamp-backup';
   const version = 1;
-  const kinds = ['sit', 'pee', 'poo', 'both'];
-  const labels = { sit: 'すわれた', pee: 'おしっこ', poo: 'うんち', both: 'おしっことうんち' };
+  const kinds = ['sit', 'pee', 'poo', 'other', 'both'];
+  const labels = { other:'そのた', sit: 'すわれた', pee: 'おしっこ', poo: 'うんち', both: 'おしっことうんち' };
   const rewardTypes = {
     snack: { art: 'biscuit.webp', name: 'おかし' }, fruit: { art: 'strawberry.webp', name: 'フルーツ' },
     meal: { art: 'onigiri.webp', name: 'ごはん' }, outing: { art: 'travel.webp', name: 'おでかけ' },
@@ -82,7 +82,7 @@
     validate(stampOK(stamp,state),'選んだスタンプが見つかりません。');
     p.stamp=stamp;
   }
-  const cleanConfig = c => ({ name: c.name.trim()?c.name:'', sit: c.sit, poo: c.poo, goal: c.goal, goldGoal: c.goldGoal, stamp: c.stamp, ...(c.color===undefined?{}:{color:c.color}), rewardEnabled: c.rewardEnabled!==false, goldRewardEnabled: c.goldRewardEnabled!==false, reward: { type: c.reward.type, name: c.reward.name }, goldReward: { type: c.goldReward.type, name: c.goldReward.name } });
+  const cleanConfig = c => ({ design:['animals','cars','sweets','flowers'].includes(c.design)?c.design:'animals', praise:c.praise!==false, name: c.name.trim()?c.name:'', sit: c.sit, poo: c.poo, goal: c.goal, goldGoal: c.goldGoal, stamp: c.stamp, ...(c.color===undefined?{}:{color:c.color}), rewardEnabled: c.rewardEnabled!==false, goldRewardEnabled: c.goldRewardEnabled!==false, reward: { type: c.reward.type, name: c.reward.name }, goldReward: { type: c.goldReward.type, name: c.goldReward.name } });
   function saveProfile(state, id, data, newId = uid()) {
     validate(configOK(data,state), 'お名前やカードの設定をご確認ください。');
     const previous = id?fetchProfile(state,id):null;
@@ -104,6 +104,7 @@
   }
   function points(profile, kind) {
     const pee = profile.sit ? 2 : 1;
+    if(kind==='other')return {normal:1,gold:0};
     if (kind === 'sit') return { normal: profile.sit ? 1 : 0, gold: 0 };
     if (kind === 'pee') return { normal: pee, gold: 0 };
     if (kind === 'poo' || kind === 'both') {
@@ -123,7 +124,7 @@
     const awarded = priorPoints || points(p,kind);
     validate(awarded.normal > 0 || awarded.gold > 0, '「すわれた」の記録は、せっていでオンにしてください。');
     const made = [], finished = [];
-    const event = { id, profile: profileId, at, kind, diaper: kind !== 'sit' && diaper, ...awarded, stamp:markArt, before:snapshot(p), issued: [] };
+    const event = { id, profile: profileId, at, kind, diaper: kind !== 'sit' && kind !== 'other' && diaper, ...awarded, stamp:markArt, before:snapshot(p), issued: [] };
     for (const pile of ['normal','gold']) {
       const c = p.cards[pile];
       const nextGoal = pile === 'gold' ? p.goldGoal : p.goal;
@@ -177,7 +178,7 @@
     const at=events.findIndex(e=>e.id===eventId);
     validate(at>=0 && kinds.includes(kind) && typeof diaper==='boolean' && (stamp===undefined||stampOK(stamp,state)),'この記録は見つかりません。');
     const old=events[at];
-    if(old.kind===kind && stamp===undefined){old.diaper=kind!=='sit'&&diaper;return {event:old,made:[],finished:[]};}
+    if(old.kind===kind && stamp===undefined){old.diaper=kind!=='sit'&&kind!=='other'&&diaper;return {event:old,made:[],finished:[]};}
     const pointsNow=points(p,kind);
     validate(pointsNow.normal+pointsNow.gold>0,'この種類は現在の設定では記録できません。');
     if(at===events.length-1){
@@ -204,13 +205,28 @@
         if(crossed){c.completed++;c.marks=[];c.goal=next.goal;}
         for(let j=0;j<remaining;j++)c.marks.push(art);
       }
-      revised.push({...e,before,...(target?{...pointsNow,kind,diaper:kind!=='sit'&&diaper,...(stamp===undefined?{}:{stamp})}:{} )});
+      revised.push({...e,before,...(target?{...pointsNow,kind,diaper:kind!=='sit'&&kind!=='other'&&diaper,...(stamp===undefined?{}:{stamp})}:{} )});
     }
     p.cards=cards;
     for(const pile of ['normal','gold']) if(!p.cards[pile].marks.length)p.cards[pile].goal=pile==='normal'?p.goal:p.goldGoal;
     const replacements=new Map(revised.map(e=>[e.id,e]));
     state.events=state.events.map(e=>replacements.get(e.id)||e);
     return {event:revised[0],made:[],finished:[]};
+  }
+  // Pre-release only. Switch off before release. Keep old backups readable.
+  const previewTickets=true;
+  function seedTickets(state){
+    if(!previewTickets)return false;
+    let added=false;
+    for(const p of state.profiles){
+      if(p.previewIssued || state.coupons.length+Object.keys(rewardTypes).length>max.coupons)continue;
+      for(const [type,r] of Object.entries(rewardTypes)){
+        state.coupons.push({profile:p.id,id:uid(),type,name:r.name,pile:'normal',source:'preview',issuedAt:new Date().toISOString(),usedAt:null});
+      }
+      p.previewIssued=true;
+      added=true;
+    }
+    return added;
   }
   function couponsForProfile(state, profileId) {
     if (typeof profileId!=='string' || state.profiles.filter(p=>p.id===profileId).length!==1) return [];
@@ -288,7 +304,7 @@
     const cleanCards=c=>{ validate(obj(c)); return { normal:cleanCard(c.normal), gold:cleanCard(c.gold) }; };
     for (const p of s.profiles) {
       validate(obj(p) && idOK(p.id) && !profileIds.has(p.id) && configOK(p,out));
-      profileIds.add(p.id); out.profiles.push({id:p.id, ...cleanConfig(p), cards:cleanCards(p.cards)});
+      profileIds.add(p.id); out.profiles.push({id:p.id, ...cleanConfig(p), previewIssued:p.previewIssued===true, cards:cleanCards(p.cards)});
     }
     for (const e of s.events) {
       validate(obj(e) && idOK(e.id) && !eventIds.has(e.id) && profileIds.has(e.profile) && dateOK(e.at) && kinds.includes(e.kind) && typeof e.diaper==='boolean' && !(e.diaper && e.kind==='sit'));
@@ -300,7 +316,8 @@
     for (const t of s.coupons) {
       validate(obj(t) && idOK(t.id) && !couponIds.has(t.id) && ['normal','gold'].includes(t.pile) && rewardOK(t) && dateOK(t.issuedAt) && (t.usedAt===null || (dateOK(t.usedAt) && Date.parse(t.usedAt)>=Date.parse(t.issuedAt))));
       const e=byEvent.get(t.source);
-      validate(e && e.profile===t.profile && e.issued.includes(t.id));
+      if(t.source==='preview')validate(profileIds.has(t.profile)&&t.pile==='normal');
+      else validate(e && e.profile===t.profile && e.issued.includes(t.id));
       couponIds.add(t.id); out.coupons.push({id:t.id,profile:t.profile,source:t.source,pile:t.pile,name:t.name,type:t.type,issuedAt:t.issuedAt,usedAt:t.usedAt});
     }
     validate(out.events.every(e=>e.issued.every(t=>couponIds.has(t))));
@@ -314,5 +331,5 @@
     validate(obj(b) && b.type===schema && b.version===version && dateOK(b.exportedAt),'このアプリのバックアップJSONをえらんでください。');
     return {at:b.exportedAt,data:sanitizeState(b.data)};
   }
-  return { stateData,defaults,cardColors,defaultColor,goalChoices,colorOK,fillLegacyCardColors,kinds,labels,rewardTypes,presets,max,fetchProfile,profileName,saveProfile,setStamp,rewardFor,points,record,undo,correct,lastEvent,stampEvents,couponsForProfile,redeem,math,addStamps,parseCardSource,encode,decode };
+  return { seedTickets,stateData,defaults,cardColors,defaultColor,goalChoices,colorOK,fillLegacyCardColors,kinds,labels,rewardTypes,presets,max,fetchProfile,profileName,saveProfile,setStamp,rewardFor,points,record,undo,correct,lastEvent,stampEvents,couponsForProfile,redeem,math,addStamps,parseCardSource,encode,decode };
 });

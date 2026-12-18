@@ -122,7 +122,7 @@ fieldset{min-inline-size:0;margin:0;padding:0;border:0}
 .mini-button{font-size:.82rem;padding:7px 10px;border-radius:10px;white-space:nowrap}
 .ticket .ticket-use.mini-button{min-height:44px;min-width:62px}
 .used-stamp{font-size:.74rem;font-weight:850;color:var(--purple);padding:4px 6px;border:1px solid var(--stamp-ink);border-radius:7px;white-space:nowrap;background:var(--purple-pale)}
-.ticket-counterfoil{position:absolute;right:1px;top:1px;bottom:1px;width:var(--stub-width);display:grid;place-items:center;border-left:1px dashed var(--stamp-ink);background:var(--purple-pale);border-radius:0 15px 15px 0;pointer-events:none}
+.ticket-counterfoil{position:absolute;right:1px;top:1px;bottom:1px;width:var(--stub-width);display:grid;place-items:center;border-left:2px dashed var(--stamp-ink);background:var(--purple-pale);border-radius:0 15px 15px 0;pointer-events:none}
 .ticket-counterfoil .picture-icon,.ticket-stub .picture-icon{width:23px;height:23px}
 .used{margin-top:14px;font-size:.9rem}
 .used summary{cursor:pointer;color:var(--purple);font-weight:850}
@@ -325,26 +325,21 @@ form label small{font-weight:600;font-size:.75rem;color:var(--muted)}
 .ticket-stub{
   position:absolute;right:0;top:0;bottom:0;width:calc(var(--stub-width) + var(--bite));padding-left:var(--bite);
   display:grid;place-items:center;background:var(--purple-pale);color:var(--purple);border-radius:0 13px 13px 0;
-  font-weight:850;pointer-events:none;transform-origin:var(--bite) center;animation:tear-stub .65s ease-out both;
+  font-weight:850;pointer-events:none;transform-origin:var(--bite) bottom;animation:tear-stub .88s linear both;
   clip-path:polygon(var(--bite) 0,100% 0,100% 100%,var(--bite) 100%,0 90%,var(--bite) 80%,0 70%,var(--bite) 60%,0 50%,var(--bite) 40%,0 30%,var(--bite) 20%,0 10%);
 }
 @keyframes tear-stub{
-  0%{transform:translate(0,0);opacity:1}
-  22%{transform:translate(3px,2px) rotate(4deg);opacity:1}
-  65%{transform:translate(12px,15px) rotate(18deg);opacity:.6}
-  100%{transform:translate(18px,25px) rotate(27deg);opacity:0}
+  0%{transform:rotate(0)}
+  18%{transform:rotate(2deg)}
+  32%{transform:rotate(3deg)}
+  47%{transform:rotate(7deg)}
+  60%{transform:rotate(10deg);opacity:1}
+  100%{transform:translate(24px,70px) rotate(34deg);opacity:0}
 }
 @media(prefers-reduced-motion:reduce){.ticket-stub{display:none}}
 
-/* A quick, one-shot motion on successfully saved new stamps only. */
-.party-stamp{display:inline-grid;place-items:center;vertical-align:middle;width:1.15em;height:1.15em}
-.party-stamp .stamp-art{width:100%;height:100%}
-.imprint{display:grid;place-items:center;width:100%;height:100%;-webkit-mask:var(--grain) center/100% 100%;mask:var(--grain) center/100% 100%;filter:blur(.22px)}
-@media(prefers-reduced-motion:no-preference){
-  .stamp-card:has(.pressing),.mark:has(.pressing){overflow:visible}
-  .pressing{position:relative;z-index:2}
-  .pressing .imprint{animation:print-ink 700ms steps(1,end) var(--delay) both}
-  .pressing::before,.pressing::after{content:"";pointer-events:none;position:absolute;left:0;width:100%;transform-origin:50% 100%;animation:press-tool 700ms ease-in-out var(--delay) both}
+.pressing{position:fixed;top:0;left:0;z-index:999;pointer-events:none;transform-origin:50% 100%}
+  .pressing::before,.pressing::after{content:"";pointer-events:none;position:absolute;left:0;width:100%;transform-origin:50% 100%;}
   .pressing::before{bottom:10%;height:149%;z-index:1;transform-origin:50% 100%;
     background:radial-gradient(ellipse 30% 20% at 49% 21%,#fff0d0 2%,#edb871 51%,#a75728 91%,transparent 96%),
       linear-gradient(90deg,transparent 34%,#985024 34%,#ffc986 45%,#ce8042 57%,#81431e 66%,transparent 66%) center 56%/100% 43% no-repeat}
@@ -352,12 +347,29 @@ form label small{font-weight:600;font-size:.75rem;color:var(--muted)}
     background:radial-gradient(ellipse 50% 27% at 50% 26%,#81411e 33%,#ffda98 37%,#cb8244 54%,var(--stamp-ink) 57% 97%,transparent 100%),
       linear-gradient(transparent 24%,var(--accent) 25% 65%,var(--accent-shadow) 67% 78%,#452d30 79%);
     box-shadow:0 3px 3px #48251038}
-}
-@keyframes print-ink{0%{opacity:0}43%,100%{opacity:1}}
-@keyframes press-tool{
-  0%{opacity:0;transform:translate(40%,-42px) rotate(22deg)}
-  22%{opacity:1;transform:translate(6%,-22px) rotate(5deg)}
-  41%,55%{opacity:1;transform:scale(1.04,.93)}
-  77%{opacity:1;transform:translate(-5%,-24px) rotate(-7deg)}
-  100%{opacity:0;transform:translate(-22%,-49px) rotate(-13deg)}
+@font-face{font-family:Stamp;src:url("./stamp.woff") format("woff");font-weight:900;font-display:swap}
+.ink-filter{position:absolute;pointer-events:none}
+.imprint{position:relative;display:grid;place-items:center;width:100%;height:100%;-webkit-mask:var(--grain) center/100% 100%;mask:var(--grain) center/100% 100%;container-type:inline-size}
+.imprint .stamp-art{filter:url(#fibres)}
+.praised .stamp-art{position:absolute;top:3%;width:67%;height:67%}
+.praised .stamp-framed{outline:0;padding:0}
+.words{position:absolute;bottom:5%;display:flex;line-height:1;font:900 11px/1 Stamp,sans-serif;font-size:21cqw;color:var(--stamp-ink);white-space:nowrap}
+.words span:first-child{transform:translateY(-18%) rotate(13deg)}
+.words span:last-child{transform:translateY(-18%) rotate(-13deg)}
+.mark.empty button{all:unset;display:grid;place-items:center;width:100%;height:100%;cursor:pointer;touch-action:manipulation}
+.mark.empty button:focus-visible{outline:3px solid var(--accent);outline-offset:-4px}
+.stamp-card{background:radial-gradient(circle,var(--purple-pale) 1.8px,transparent 2px) 0 0/17px 17px,#fff;border:2px solid var(--line)}
+.card-heading{padding-left:clamp(45px,14vw,77px)}
+.card-heading .sky,.card-heading .balloons{position:absolute;object-fit:contain}
+.sky{left:-3px;top:9px;width:clamp(43px,14vw,76px);height:55px;transform:rotate(-10deg)}
+.card-heading .balloons{right:4px;top:29px;width:39px;height:43px;transform:rotate(11deg)}
+.friends{display:flex;justify-content:space-between;align-items:end;margin:0 3px -4px;pointer-events:none}
+.friends .picture-icon{width:48px;height:45px;object-fit:contain;transform:rotate(-8deg)}
+.friends .picture-icon:last-child{transform:rotate(8deg)}
+.friends:has(+.card-bottom){margin-bottom:-47px;position:relative}
+.stamp-card .card-bottom{min-height:51px;padding-inline:53px;justify-content:center}
+@media(max-width:370px){.card-heading h2{font-size:1rem}.record-choice strong{font-size:10px}.card-bottom small{display:block}}
+@media(prefers-reduced-motion:no-preference){
+ .tear-ticket::after{content:"";position:absolute;right:var(--stub-width);top:0;height:100%;border-left:2px dashed var(--stamp-ink);animation:unzip .5s linear both}
+ @keyframes unzip{from{clip-path:inset(0)}to{clip-path:inset(100% 0 0)}}
 }
