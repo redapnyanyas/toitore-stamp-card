@@ -7,7 +7,6 @@ window.createCardSync=function({read,replace,blocked,open,button,backup,notice})
  let status='端末保存のみ';
  try{({cfg,link}=JSON.parse(localStorage.getItem(key)||'{}'));}catch{}
  const persist=()=>localStorage.setItem(key,JSON.stringify({cfg,link}));
- const day=()=>new Date().toLocaleDateString('sv-SE');
  const uid=()=>auth?.currentUser?.uid;
  // The authenticated user and the owner of the shared data are distinct.
  const validId=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{20,128}$/.test(id);
@@ -210,7 +209,7 @@ service cloud.firestore {
    const controls=logged?'<p id="fb-account"></p>'+family+(guest()?'':'<details '+(!link?'open':'')+'><summary>Firestore のルール</summary><p>専用プロジェクトの Firestore → ルールを下記で置き換え、公開してください。ほかの用途と共用しないでください。</p><textarea readonly id="fb-rules"></textarea>'+btn('copy','ルールをコピー')+'</details>')+
     (conflict?'<p>両方に記録があります。自動統合はしません。先にバックアップを保存してください。</p>'+btn('backup','端末のバックアップを保存')+btn('pull','クラウドの内容で端末を置き換える')+(guest()?'':btn('push','端末の内容でクラウドを置き換える')):
     guest()&&cfg.code&&!link&&cfg.sent!==uid()?'':btn('start',link?'今すぐ同期':'このアカウントで同期を開始')):btn('login','Google でログイン');
-   open('sync','複数端末で同期','<div class="sync-box"><p class="sync-status" role="status"></p>'+help+(cfg?(connected?controls:btn('retry','接続を再試行'))+btn('off','連携設定を解除') :setup)+'<p>スタンプ帳は利用中に自動同期。未使用の新しい画像は翌日以降の起動時、使用時、手動同期時に送ります。解除後も両方のデータは残ります。</p></div>');
+   open('sync','複数端末で同期','<div class="sync-box"><p class="sync-status" role="status"></p>'+help+(cfg?(connected?controls:btn('retry','接続を再試行'))+btn('off','連携設定を解除') :setup)+'<p>スタンプ帳は利用中に自動同期。カスタムスタンプも追加後すぐに自動同期します。解除後も両方のデータは残ります。</p></div>');
    const banner=document.querySelector('dialog[open] .sync-box .sync-status');
    const header=banner?.closest('dialog')?.querySelector('.dialog-head');
    if(header){
@@ -350,17 +349,6 @@ service cloud.firestore {
      if(!head.parts||typeof head.parts!=='object')throw Error('同期データを確認してください。');
      const source=read();
      const data=D.decode(D.encode(source)).data;
-     const full=!!choice||link?.day!==day();
-     const used=new Set(data.events.map(e=>e.stamp));
-     for(const profile of data.profiles){
-       used.add(profile.stamp);
-       for(const card of Object.values(profile.cards))card.marks.forEach(id=>used.add(id));
-     }
-     const deferred=[];
-     if(!full&&link)data.stamps=data.stamps.filter(t=>{
-       if(link.parts['art_'+t.id]||used.has(t.id)||t.archived)return true;
-       deferred.push(t);return false;
-     });
      const local=await pack(data);
      let next=head;
      const incoming=link?head.version!==link.version:!!head.version;
@@ -375,15 +363,14 @@ service cloud.firestore {
          const cloud=await download(head,local);
          if(read()!==source||blocked()){again=true;return;}
          if(cloud.profiles.some(p=>p.id===source.active))cloud.active=source.active;
-         cloud.stamps.push(...deferred.filter(t=>!cloud.stamps.some(x=>x.id===t.id)));
          await replace(D.decode(D.encode(cloud)).data,source);
        }else next=await upload(head,local);
      }
      if(owner!==target()||actor!==uid())throw Error("アカウントが変わりました。");
-     link={uid:actor,owner,version:next.version,parts:next.parts,day:day()};
+     link={uid:actor,owner,version:next.version,parts:next.parts};
      delete cfg.code;delete cfg.sent;persist();conflict=null;
      if(!remote||remote.version===head.version)remote=next;
-     report('同期済み '+new Date().toLocaleString('ja-JP')+(deferred.length?'（新しい画像は送信待ち）':''));
+     report('同期済み '+new Date().toLocaleString('ja-JP'));
      if(choice){remote=next;listen();if(document.querySelector('dialog[open] .sync-box'))panel();}
    }finally{busy=false;if(again){again=false;queue();}}
  }
