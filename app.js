@@ -803,7 +803,7 @@ function trimmedStamp(image){
     }
     switch(a){
       case 'storage':
-        modal('storage','データの保存について','<p>通常はこのブラウザ内だけに保存します。同期を設定した場合のみ、記録と画像を指定の Firebase に送り、同じアカウントで共有します。</p><p>ホーム画面から使う場合は先に追加して、そこから記録を始めてください。別のブラウザでは元の記録は表示されません。</p><p>サイトデータを消すと記録が失われることがあります。定期的に、また機種変更の前に保護者メニューでバックアップを保存してください。</p>'+act('close','とじる','button primary full'));break;
+        modal('storage','データの保存について','<p>通常はこのブラウザ内だけに保存します。同期を設定した場合のみ、記録と画像を指定の Firebase に送り、本人の別端末や許可した家族と共有します。</p><p>ホーム画面から使う場合は先に追加して、そこから記録を始めてください。別のブラウザでは元の記録は表示されません。</p><p>サイトデータを消すと記録が失われることがあります。定期的に、また機種変更の前に保護者メニューでバックアップを保存してください。</p>'+act('close','とじる','button primary full'));break;
       case 'spent-list':
         if(p&&mode==='parent')modal('spent-list','つかったごほうび券',D.couponsForProfile(state,p.id).filter(t=>t.usedAt).reverse().map(t=>ticketHTML(t)).join('')||'<p>まだありません。</p>');break;
       case 'see-wallet': close();view='wallet';render();break;

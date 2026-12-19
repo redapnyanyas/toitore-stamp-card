@@ -9,19 +9,48 @@ window.createCardSync=function({read,replace,blocked,open,button,backup,notice})
  const persist=()=>localStorage.setItem(key,JSON.stringify({cfg,link}));
  const day=()=>new Date().toLocaleDateString('sv-SE');
  const uid=()=>auth?.currentUser?.uid;
- let owner;
+ // The authenticated user and the owner of the shared data are distinct.
+ const validId=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{20,128}$/.test(id);
+ const guest=()=>!!cfg?.familyOwner&&cfg.familyOwner!==uid();
+ const target=()=>cfg?.familyOwner||uid();
+ let owner,actor;
+ function bind(){
+   if(!validId(uid())||!validId(target())||link&&(link.uid!==uid()||(link.owner||link.uid)!==target()))throw Error('連携したアカウントを確認してください。');
+   actor=uid();owner=target();
+ }
+ function access(){
+   if(!uid()||guest()||!link||link.uid!==uid())throw Error('オーナーのみ設定できます。');
+   return F.doc(fire,'stampOwners',uid(),'access','family');
+ }
  const doc=id=>{
-   if(!owner||owner!==uid()||! /^(head|p_[a-f0-9-]{36})$/.test(id))throw Error('接続先を確認してください。');
+   if(!owner||owner!==target()||actor!==uid()||! /^(head|p_[a-f0-9-]{36})$/.test(id))throw Error('接続先を確認してください。');
    return F.doc(fire,'stampOwners',owner,'parts',id);
  };
  const rules=()=>`rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /stampOwners/{owner}/parts/{part} {
-      allow get, create, update, delete: if request.auth != null
-        && request.auth.uid == owner
-        && owner == '${uid()}'
+    function googleUser() {
+      return request.auth != null
         && request.auth.token.firebase.sign_in_provider == 'google.com';
+    }
+    match /stampOwners/{owner} {
+      function isOwner() {
+        return googleUser() && owner == '${uid()}' && request.auth.uid == owner;
+      }
+      match /access/family {
+        allow get, delete: if isOwner();
+        allow create, update: if isOwner()
+          && request.resource.data.keys().hasOnly(['member'])
+          && request.resource.data.member is string
+          && request.resource.data.member.matches('^[A-Za-z0-9_-]{20,128}$')
+          && request.resource.data.member != owner;
+      }
+      match /parts/{part} {
+        allow get, create, update, delete: if isOwner() ||
+          (googleUser() && owner == '${uid()}'
+           && exists(/databases/$(database)/documents/stampOwners/$(owner)/access/family)
+           && get(/databases/$(database)/documents/stampOwners/$(owner)/access/family).data.member == request.auth.uid);
+      }
     }
   }
 }`;
@@ -30,7 +59,7 @@ service cloud.firestore {
    for(const el of document.querySelectorAll('.sync-status'))el.textContent=msg;
  }
  function failed(e){
-   const why=e.code==='permission-denied'?'Firestore のルールと UID を確認してください。':
+   const why=e.code==='permission-denied'?guest()?'オーナーに家族IDの登録とルールの公開を確認してください。':'Firestore のルールと UID を確認してください。':
      '通信・設定を確認して再試行してください。'+(e.code||e.message||'');
    report('同期未完了。端末の記録は残っています。'+why);
  }
@@ -42,20 +71,29 @@ service cloud.firestore {
      result[k]=match[1];
    }
    if(!/^[a-z][a-z0-9-]{4,29}$/.test(result.projectId)||result.authDomain!==result.projectId+'.firebaseapp.com')throw Error('標準の authDomain を指定してください。');
+   if(raw.includes('familyOwner')){
+     const invitation=JSON.parse(raw);
+     if(!validId(invitation.familyOwner)||Object.keys(result).some(k=>invitation[k]!==result[k]))throw Error('家族用設定をコピーし直してください。');
+     result.familyOwner=invitation.familyOwner;
+   }
    return result;
  }
  function panel(){
    const btn=(a,t)=>button('sync-'+a,t,'button secondary full');
    const logged=uid()&&(!link||link.uid===uid());
-   const help='<p>自分専用の Firebase プロジェクトと同じ Google アカウントを各端末で使います。同期すると記録・設定・画像をそのプロジェクトに送信します。端末の保護者チェック設定は共有しません。</p>';
-   const setup='<p>専用プロジェクトでウェブアプリを登録し、Google ログインを有効化。承認済みドメインに redapnyanyas.github.io を追加し、Firestore（既定・本番）を作成してください。</p><label>firebaseConfig<textarea id="fb-config" placeholder="設定オブジェクトのみ。秘密鍵は入力しないでください"></textarea></label>'+btn('prepare','設定を読み込む');
-   const controls=logged?'<p id="fb-account"></p><details '+(!link?'open':'')+'><summary>Firestore のルール</summary><p>専用プロジェクトの Firestore → ルールを下記で置き換え、公開してください。ほかの用途と共用しないでください。</p><textarea readonly id="fb-rules"></textarea>'+btn('copy','ルールをコピー')+'</details>'+
-    (conflict?'<p>両方に記録があります。自動統合はしません。先にバックアップを保存してください。</p>'+btn('backup','端末のバックアップを保存')+btn('pull','クラウドの内容で端末を置き換える')+btn('push','端末の内容でクラウドを置き換える'):
+   const help='<p>本人の別端末、または許可した家族1人と共有できます。同期すると記録・設定・画像をそのプロジェクトに送信します。端末の保護者チェック設定は共有しません。</p>';
+   const setup='<p>家族は「家族用設定」を下に貼り、自分の Google アカウントでログインしてください。オーナーは専用プロジェクトでウェブアプリを登録し、Google ログインを有効化。承認済みドメインに redapnyanyas.github.io を追加し、Firestore（既定・本番）を作成してください。</p><label>firebaseConfig または家族用設定<textarea id="fb-config" placeholder="設定オブジェクトのみ。秘密鍵は入力しないでください"></textarea></label>'+btn('prepare','設定を読み込む');
+   const family=guest()?'<h3>家族として参加</h3><p>この家族IDをオーナーに送り、登録後に同期してください。家族の記録をこの端末にも保存します。</p><p id="member-id"></p>'+btn('id','家族IDをコピー'):
+     link?'<details><summary>家族共有の管理（1人）</summary><p>初回は下の新しいルールを公開してください。家族用設定を相手に送り、ログイン後に表示される家族IDを受け取ります。</p>'+btn('invite','家族用設定をコピー')+btn('check','登録中の家族IDを確認')+
+     '<label>相手の家族ID<input id="member-input" autocomplete="off" autocapitalize="none" spellcheck="false" style="width:100%;font-size:16px"></label>'+btn('grant','家族を登録')+btn('revoke','家族の共有を解除')+'<p>共有を解除しても相手の端末に保存された記録は残ります。</p></details>':'';
+   const controls=logged?'<p id="fb-account"></p>'+family+(guest()?'':'<details '+(!link?'open':'')+'><summary>Firestore のルール</summary><p>専用プロジェクトの Firestore → ルールを下記で置き換え、公開してください。ほかの用途と共用しないでください。</p><textarea readonly id="fb-rules"></textarea>'+btn('copy','ルールをコピー')+'</details>')+
+    (conflict?'<p>両方に記録があります。自動統合はしません。先にバックアップを保存してください。</p>'+btn('backup','端末のバックアップを保存')+btn('pull','クラウドの内容で端末を置き換える')+(guest()?'':btn('push','端末の内容でクラウドを置き換える')):
     btn('start',link?'今すぐ同期':'このアカウントで同期を開始')):btn('login','Google でログイン');
    open('sync','複数端末で同期（上級者向け）','<div class="sync-box"><p class="sync-status" role="status"></p>'+help+(cfg?controls+btn('off','連携設定を解除') :setup)+'<p>スタンプ帳は利用中に自動同期。未使用の新しい画像は翌日以降の起動時、使用時、手動同期時に送ります。解除後も両方のデータは残ります。</p></div>');
    if(logged){
      document.querySelector('#fb-account').textContent=cfg.projectId+' / '+auth.currentUser.email;
-     document.querySelector('#fb-rules').value=rules();
+     if(guest())document.querySelector('#member-id').textContent=uid();
+     else document.querySelector('#fb-rules').value=rules();
    }
    report(status);
  }
@@ -71,7 +109,7 @@ service cloud.firestore {
      auth=a.getAuth(instance);
      await auth.authStateReady();
      report(uid()?'ログイン済み。同期開始前にルールを確認してください。':'Google でログインしてください。');
-     if(link&&uid()===link.uid){owner=link.uid;listen();}
+     if(link&&uid()===link.uid){bind();listen();}
    })();
    try{await loading;}catch(e){loading=null;throw e;}
  }
@@ -173,7 +211,7 @@ service cloud.firestore {
      if(!head)return;
      if(!head.version&&link?.version)throw Error('クラウドの記録が見つかりません。連携解除後に再設定してください。');
      if(conflict&&choice&&conflict.version!==head.version){conflict=head;throw Error('別端末で更新されました。選び直してください。');}
-     if(choice==='pull'&&!head.version)throw Error('クラウドにデータがありません。');
+     if((choice==='pull'||guest())&&!head.version)throw Error('クラウドにデータがありません。');
      if(!head.parts||typeof head.parts!=='object')throw Error('同期データを確認してください。');
      const source=read();
      const data=D.decode(D.encode(source)).data;
@@ -206,8 +244,8 @@ service cloud.firestore {
          await replace(D.decode(D.encode(cloud)).data,source);
        }else next=await upload(head,local);
      }
-     if(owner!==uid())throw Error("アカウントが変わりました。");
-     link={uid:owner,version:next.version,parts:next.parts,day:day()};
+     if(owner!==target()||actor!==uid())throw Error("アカウントが変わりました。");
+     link={uid:actor,owner,version:next.version,parts:next.parts,day:day()};
      persist();conflict=null;
      if(!remote||remote.version===head.version)remote=next;
      report('同期済み '+new Date().toLocaleString('ja-JP')+(deferred.length?'（新しい画像は送信待ち）':''));
@@ -218,7 +256,27 @@ service cloud.firestore {
    try{
      if(a==='open'){panel();return;}
      if(a==='backup'){backup();return;}
-     if(a==='copy'){await navigator.clipboard.writeText(rules());report('コピーしました。');return;}
+     if(a==='id'&&guest()&&uid()){await navigator.clipboard.writeText(uid());report('家族IDをコピーしました。');return;}
+     if(a==='invite'){
+       access();
+       await navigator.clipboard.writeText(JSON.stringify({...cfg,familyOwner:uid()}));
+       report('家族用設定をコピーしました。共有する相手にだけ送ってください。');return;
+     }
+     if(['grant','revoke','check'].includes(a)){
+       const ref=access();
+       const previous=(await F.getDocFromServer(ref)).data()?.member;
+       if(a==='check'){report(previous?'登録中の家族ID：'+previous:'家族は未登録です。');return;}
+       const id=document.querySelector('#member-input')?.value.trim();
+       if(a==='grant'&&(!validId(id)||id===uid())){report('相手の家族IDを貼り付けてください。');return;}
+       if(a==='revoke'&&!previous){report('家族は未登録です。');return;}
+       if(!confirm(a==='grant'?(previous?'現在の共有相手を変更します。':'')+'家族ID '+id+' に全員の記録・画像・ごほうび券の閲覧、変更、削除を許可しますか？':'家族ID '+previous+' の共有を解除しますか？ 相手の端末に保存済みの記録は残ります。'))return;
+       await F.runTransaction(fire,async tx=>{
+         if((await tx.get(ref)).data()?.member!==previous)throw Error('登録状況が変わりました。再確認してください。');
+         if(a==='grant')tx.set(ref,{member:id});else tx.delete(ref);
+       });
+       report(a==='grant'?'家族を登録しました。相手の端末で同期を開始してください。':'家族の共有を解除しました。');return;
+     }
+     if(a==='copy'&&!guest()&&validId(uid())){await navigator.clipboard.writeText(rules());report('コピーしました。');return;}
      if(a==='off'){
        if(busy){report('同期処理の終了後に解除してください。');return;}
        if(!confirm('端末にデータを残して連携を解除しますか？'))return;
@@ -234,16 +292,17 @@ service cloud.firestore {
      if(a==='login'){
        await A.signInWithPopup(auth,new A.GoogleAuthProvider());
        if(link&&link.uid!==uid())throw Error('元のアカウントでログインしてください。');
-       report('ログインしました。ルールを公開してください。');if(document.querySelector('dialog[open] .sync-box'))panel();return;
+       report(guest()?'家族IDをオーナーに送ってください。':'ログインしました。ルールを公開してください。');if(document.querySelector('dialog[open] .sync-box'))panel();return;
      }
      if(['push','pull'].includes(a)&&!confirm('選択した側のデータで置き換えます。よろしいですか？'))return;
-     owner=uid();await sync(a);
+     if(!['start','push','pull'].includes(a)||guest()&&a==='push')return;
+     bind();await sync(a);
    }catch(e){failed(e);}
  }
  function start(){
    if(cfg)init().catch(failed);
  }
- window.addEventListener('online',()=>{if(cfg&&!loading)start();else if(link&&uid()===link.uid){owner=link.uid;listen();}});
+ window.addEventListener('online',()=>{if(cfg&&!loading)start();else if(link&&uid()===link.uid){bind();listen();}});
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)queue();});
  return {start,action,queue,active:()=>!!link,status:()=>status};
 };
