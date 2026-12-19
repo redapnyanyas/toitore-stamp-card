@@ -37,19 +37,22 @@ service cloud.firestore {
       function isOwner() {
         return googleUser() && owner == '${uid()}' && request.auth.uid == owner;
       }
+      function inFamily(data) {
+        return ('members' in data && request.auth.uid in data.members)
+          || ('member' in data && data.member == request.auth.uid);
+      }
       match /access/family {
-        allow get, delete: if isOwner();
+        allow get: if isOwner();
         allow create, update: if isOwner()
-          && request.resource.data.keys().hasOnly(['member'])
-          && request.resource.data.member is string
-          && request.resource.data.member.matches('^[A-Za-z0-9_-]{20,128}$')
-          && request.resource.data.member != owner;
+          && request.resource.data.keys().hasOnly(['members'])
+          && request.resource.data.members is map
+          && !(owner in request.resource.data.members);
       }
       match /parts/{part} {
         allow get, create, update, delete: if isOwner() ||
           (googleUser() && owner == '${uid()}'
            && exists(/databases/$(database)/documents/stampOwners/$(owner)/access/family)
-           && get(/databases/$(database)/documents/stampOwners/$(owner)/access/family).data.member == request.auth.uid);
+           && inFamily(get(/databases/$(database)/documents/stampOwners/$(owner)/access/family).data));
       }
     }
   }
@@ -78,14 +81,37 @@ service cloud.firestore {
    }
    return result;
  }
+ function membersOf(data){
+   if(!data)return {};
+   if(validId(data.member)&&!data.members)return {[data.member]:'家族'};
+   if(!data.members||typeof data.members!=='object'||Array.isArray(data.members)||
+      Object.entries(data.members).some(([id,name])=>!validId(id)||typeof name!=='string'))throw Error('家族の登録内容を確認してください。');
+   return {...data.members};
+ }
+ function showMembers(list,members){
+   list.replaceChildren();
+   if(!Object.keys(members).length)list.textContent='家族は未登録です。';
+   for(const [id,name] of Object.entries(members)){
+     const row=document.createElement('div');
+     const title=document.createElement('p');
+     title.textContent=name+' ／ '+id;
+     row.append(title);
+     for(const [key,text] of [['rename','名前を変更'],['revoke','この人の共有を解除']]){
+       const btn=document.createElement('button');
+       btn.type='button';btn.className='button secondary full';
+       btn.dataset.act='sync-'+key+':'+id;btn.textContent=text;row.append(btn);
+     }
+     list.append(row);
+   }
+ }
  function panel(){
    const btn=(a,t)=>button('sync-'+a,t,'button secondary full');
    const logged=uid()&&(!link||link.uid===uid());
-   const help='<p>本人の別端末、または許可した家族1人と共有できます。同期すると記録・設定・画像をそのプロジェクトに送信します。端末の保護者チェック設定は共有しません。</p>';
+   const help='<p>本人の別端末、または許可した複数の家族と共有できます。同期すると記録・設定・画像をそのプロジェクトに送信します。端末の保護者チェック設定は共有しません。</p>';
    const setup='<p>家族は「家族用設定」を下に貼り、自分の Google アカウントでログインしてください。オーナーは専用プロジェクトでウェブアプリを登録し、Google ログインを有効化。承認済みドメインに redapnyanyas.github.io を追加し、Firestore（既定・本番）を作成してください。</p><label>firebaseConfig または家族用設定<textarea id="fb-config" placeholder="設定オブジェクトのみ。秘密鍵は入力しないでください"></textarea></label>'+btn('prepare','設定を読み込む');
    const family=guest()?'<h3>家族として参加</h3><p>この家族IDをオーナーに送り、登録後に同期してください。家族の記録をこの端末にも保存します。</p><p id="member-id"></p>'+btn('id','家族IDをコピー'):
-     link?'<details><summary>家族共有の管理（1人）</summary><p>初回は下の新しいルールを公開してください。家族用設定を相手に送り、ログイン後に表示される家族IDを受け取ります。</p>'+btn('invite','家族用設定をコピー')+btn('check','登録中の家族IDを確認')+
-     '<label>相手の家族ID<input id="member-input" autocomplete="off" autocapitalize="none" spellcheck="false" style="width:100%;font-size:16px"></label>'+btn('grant','家族を登録')+btn('revoke','家族の共有を解除')+'<p>共有を解除しても相手の端末に保存された記録は残ります。</p></details>':'';
+     link?'<details><summary>家族共有の管理（複数人）</summary><p>初回と旧版からの更新時は下の新しいルールを公開してください。家族用設定を相手に送り、ログイン後に表示される家族IDを受け取ります。</p>'+btn('invite','家族用設定をコピー')+btn('check','登録中の家族を表示')+'<div id="family-list"></div><label>呼び名（任意）<input id="member-name" maxlength="32" placeholder="例　パパ" style="width:100%;font-size:16px"></label>'+
+     '<label>相手の家族ID<input id="member-input" autocomplete="off" autocapitalize="none" spellcheck="false" style="width:100%;font-size:16px"></label>'+btn('grant','家族を追加・名前を更新')+'<p>共有を解除しても相手の端末に保存された記録は残ります。</p></details>':'';
    const controls=logged?'<p id="fb-account"></p>'+family+(guest()?'':'<details '+(!link?'open':'')+'><summary>Firestore のルール</summary><p>専用プロジェクトの Firestore → ルールを下記で置き換え、公開してください。ほかの用途と共用しないでください。</p><textarea readonly id="fb-rules"></textarea>'+btn('copy','ルールをコピー')+'</details>')+
     (conflict?'<p>両方に記録があります。自動統合はしません。先にバックアップを保存してください。</p>'+btn('backup','端末のバックアップを保存')+btn('pull','クラウドの内容で端末を置き換える')+(guest()?'':btn('push','端末の内容でクラウドを置き換える')):
     btn('start',link?'今すぐ同期':'このアカウントで同期を開始')):btn('login','Google でログイン');
@@ -262,19 +288,33 @@ service cloud.firestore {
        await navigator.clipboard.writeText(JSON.stringify({...cfg,familyOwner:uid()}));
        report('家族用設定をコピーしました。共有する相手にだけ送ってください。');return;
      }
-     if(['grant','revoke','check'].includes(a)){
+     if(a==='grant'||a==='check'||a.startsWith('revoke:')||a.startsWith('rename:')){
        const ref=access();
-       const previous=(await F.getDocFromServer(ref)).data()?.member;
-       if(a==='check'){report(previous?'登録中の家族ID：'+previous:'家族は未登録です。');return;}
-       const id=document.querySelector('#member-input')?.value.trim();
-       if(a==='grant'&&(!validId(id)||id===uid())){report('相手の家族IDを貼り付けてください。');return;}
-       if(a==='revoke'&&!previous){report('家族は未登録です。');return;}
-       if(!confirm(a==='grant'?(previous?'現在の共有相手を変更します。':'')+'家族ID '+id+' に全員の記録・画像・ごほうび券の閲覧、変更、削除を許可しますか？':'家族ID '+previous+' の共有を解除しますか？ 相手の端末に保存済みの記録は残ります。'))return;
-       await F.runTransaction(fire,async tx=>{
-         if((await tx.get(ref)).data()?.member!==previous)throw Error('登録状況が変わりました。再確認してください。');
-         if(a==='grant')tx.set(ref,{member:id});else tx.delete(ref);
+       const list=document.querySelector('#family-list');
+       const input=document.querySelector('#member-input'),label=document.querySelector('#member-name');
+       if(!list)return;
+       const id=a==='grant'?input.value.trim():a.split(':')[1];
+       const name=label.value.trim().slice(0,32)||'家族';
+       const previous=membersOf((await F.getDocFromServer(ref)).data());
+       if(!list.isConnected)return;
+       if(a==='check'){showMembers(list,previous);return;}
+       if(!validId(id)||id===uid()){report('相手の家族IDを貼り付けてください。');return;}
+       const exists=Object.hasOwn(previous,id);
+       if(a!=='grant'&&!exists){showMembers(list,previous);return;}
+       if(a.startsWith('rename:')){
+         input.value=id;label.value=previous[id];label.focus();return;
+       }
+       const prompt=a==='grant'?(exists?previous[id]+' の呼び名を「'+name+'」に変更しますか？':name+' に全員の記録・画像・ごほうび券の閲覧、変更、削除を許可しますか？'):previous[id]+' の共有を解除しますか？ 保存済みの記録は相手の端末に残ります。';
+       if(!confirm(prompt+'\n家族ID '+id))return;
+       const updated=await F.runTransaction(fire,async tx=>{
+         const members=membersOf((await tx.get(ref)).data());
+         if(members[id]!==previous[id])throw Error('登録状況が変わりました。再確認してください。');
+         if(a==='grant')members[id]=name;else delete members[id];
+         tx.set(ref,{members});
+         return members;
        });
-       report(a==='grant'?'家族を登録しました。相手の端末で同期を開始してください。':'家族の共有を解除しました。');return;
+       input.value='';label.value='';showMembers(list,updated);
+       report(a==='grant'?(exists?'呼び名を更新しました。':'家族を登録しました。相手の端末で同期を開始してください。'):'この家族の共有を解除しました。');return;
      }
      if(a==='copy'&&!guest()&&validId(uid())){await navigator.clipboard.writeText(rules());report('コピーしました。');return;}
      if(a==='off'){
