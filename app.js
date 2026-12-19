@@ -62,7 +62,7 @@
           options=settings.result||{};
           data=saved.result??D.stateData();
           const migrated=D.fillLegacyCardColors(data,options.theme);
-          if (D.seedTickets(data)||migrated) store.put(data,'family');
+          if (migrated) store.put(data,'family');
         } catch(e){failed=e;tx.abort();}
       };
       tx.oncomplete=()=>resolve({data,options});
@@ -94,7 +94,6 @@
             D.fillLegacyCardColors(newState,legacyTheme);
           }
           if(result?.resetDevice)store.delete('deviceSettings');
-          D.seedTickets(newState);
           store.put(newState,'family');
         }
         catch(e){failed=e;tx.abort();}
@@ -175,7 +174,7 @@
     } else if (view==='history') {
       const events=state.events.filter(x=>x.profile===p.id).reverse();
       const success=events.filter(x=>x.kind!=='sit'&&x.kind!=='other').length;
-      content.innerHTML=profileArea+heading+tabs+'<section class="stats" aria-label="いままでの きろく"><div><span>'+picture('toilet.svg')+' トイレで でた</span><strong>'+success+'</strong> かい</div></section><section class="panel"><h2>できたことの きろく</h2>'+(events.length?'<ul class="event-list">'+events.slice(0,historyLimit).map((e)=>'<li>'+eventIcon(e.kind)+'<span class="event-copy"><strong>'+D.labels[e.kind]+'</strong><small>'+shortDate(e.at)+'　'+(e.normal?e.normal+'こ':'')+(e.gold?(e.normal?' ＋ ':'')+'うんちカード '+e.gold+'こ':'')+'</small></span>'+act('fix','なおす','mini-button',e.id)+'</li>').join('')+'</ul>'+(events.length>historyLimit?act('more-history','もっと みる','button secondary full'):''):'<p class="muted">まだ きろくは ありません。</p>')+'</section>';
+      content.innerHTML=profileArea+heading+tabs+(D.completedCards(state,p.id).length?act('album','できた カードを みる','button secondary full album-open','0'):'')+'<section class="stats"  aria-label="いままでの きろく"><div><span>'+picture('toilet.svg')+' トイレで でた</span><strong>'+success+'</strong> かい</div></section><section class="panel"><h2>できたことの きろく</h2>'+(events.length?'<ul class="event-list">'+events.slice(0,historyLimit).map((e)=>'<li>'+eventIcon(e.kind)+'<span class="event-copy"><strong>'+D.labels[e.kind]+'</strong><small>'+shortDate(e.at)+'　'+(e.normal?e.normal+'こ':'')+(e.gold?(e.normal?' ＋ ':'')+'うんちカード '+e.gold+'こ':'')+'</small></span>'+act('fix','なおす','mini-button',e.id)+'</li>').join('')+'</ul>'+(events.length>historyLimit?act('more-history','もっと みる','button secondary full'):''):'<p class="muted">まだ きろくは ありません。</p>')+'</section>';
     } else {
       content.innerHTML=profileArea+heading+tabs+stampGrid(p,'normal')+((p.poo==='gold' || p.cards.gold.marks.length || p.cards.gold.completed)?stampGrid(p,'gold'):'');
       const needed=new Set([...content.querySelectorAll('.stamp-detail')].map(b=>b.dataset.id));
@@ -188,11 +187,43 @@
     }
     content.insertAdjacentHTML('beforeend',storage);
   }
+  function showAlbum(p,index){
+    const cards=D.completedCards(state,p.id);
+    if(!cards[index])return;
+    const {e,pile,c}=cards[index];
+    const marks=[...c.marks,...Array(c.goal-c.marks.length).fill(e.stamp)];
+    const links=Array(c.goal).fill(null);
+    let end=c.marks.length;
+    links.fill(e,end);
+    for(let i=state.events.indexOf(e)-1;i>=0&&end;i--){
+      const prior=state.events[i];
+      if(prior.profile!==p.id)continue;
+      const start=Math.max(0,end-prior[pile]);
+      links.fill(prior,start,end);end=start;
+    }
+    const grid=marks.map(m=>'<li class="mark filled">'+(m?stampIcon(m):'？')+'</li>').join('');
+    const gold=pile==='gold';
+    const nav=(index+1<cards.length?act('album','← まえ','mini-button',String(index+1)):'<span></span>')+
+      '<span>'+(cards.length-index)+' / '+cards.length+'</span>'+
+      (index?act('album','つぎ →','mini-button',String(index-1)):'<span></span>');
+    modal('album','できた カード','<div class="album-nav">'+nav+'</div><section class="stamp-card archive'+(gold?' gold-card':'')+'" '+
+      (gold?'':'data-pattern="'+esc(p.pattern||'dots')+'"')+'><h3>'+(gold?'うんちの とくべつカード':'スタンプカード')+'　'+(c.completed+1)+'まいめ</h3><p>'+
+      esc(new Date(e.at).toLocaleDateString('ja-JP'))+'　かんせい！</p><ol class="stamp-grid">'+grid+'</ol></section>'+act('close','とじる','button primary full'));
+    dialogContent.querySelectorAll('.archive .mark').forEach((cell,i)=>{
+      if(!marks[i])return;
+      cell.dataset.id=links[i]?.id||'';
+      inkPrint(cell.firstElementChild,i,links[i]?.print);
+    });
+  }
   function ticketHTML(t,preview=false) {
     const status=t.usedAt?'つかった：'+shortDate(t.usedAt):'もらった：'+shortDate(t.issuedAt);
     const color=cardColor(state.profiles.find(p=>p.id===t.profile)?.color);
     const stubIcon=picture('ticket.svg');
-    return '<div class="ticket-shell'+(t.pile==='gold'?' special':'')+'" data-ticket-color="'+color+'" data-reward-type="'+t.type+'"><article class="ticket'+(t.usedAt?' spent':' intact')+'"><div class="ticket-picture"><img loading="eager" src="./reward-art/'+t.type+'.webp" alt="'+D.rewardTypes[t.type].name+'の え" width="720" height="368" draggable="false"></div><div class="ticket-details"><small class="ticket-kind">'+(t.pile==='gold'?'とくべつ ごほうびけん':'ごほうびけん')+'</small><h3>'+esc(t.name)+'</h3><div class="ticket-actions"><small>'+status+'</small>'+(t.usedAt||preview==='redeem'?'<span class="used-stamp">つかった</span>':preview?'':act('use','つかう','mini-button ticket-use',t.id))+'</div></div></article>'+(!t.usedAt?'<span class="ticket-counterfoil" aria-hidden="true">'+stubIcon+'</span>':'')+'</div>';
+    const stub=t.usedAt?'':preview==='redeem'
+      ?act('use-confirm',stubIcon,'ticket-counterfoil',t.id)
+      :preview?'<span class="ticket-counterfoil" aria-hidden="true">'+stubIcon+'</span>'
+      :act('use',stubIcon,'ticket-counterfoil',t.id);
+    return '<div class="ticket-shell'+(t.pile==='gold'?' special':'')+'" data-ticket-color="'+color+'" data-reward-type="'+t.type+'"><article class="ticket'+(t.usedAt?' spent':' intact')+'"><div class="ticket-picture"><img loading="eager" src="./reward-art/'+t.type+'.webp" alt="'+D.rewardTypes[t.type].name+'の え" width="720" height="368" draggable="false"></div><div class="ticket-details"><small class="ticket-kind">'+(t.pile==='gold'?'とくべつ ごほうびけん':'ごほうびけん')+'</small><h3>'+esc(t.name)+'</h3><div class="ticket-actions"><small>'+status+'</small>'+(t.usedAt||preview==='redeem'?'<span class="used-stamp">つかった</span>':preview?'':act('use','つかう','mini-button ticket-use',t.id))+'</div></div></article>'+stub+'</div>';
   }
   function modal(which,title,body) {
     if(which!=='use')pendingCoupon=null;
@@ -244,7 +275,7 @@
     return D.presets[key]?.name || state.stamps.find(t=>t.id===key)?.name || 'ほし';
   }
   const activeArt=()=>state.stamps.filter(t=>!t.archived);
-  const shapes=['hearts','stars','crown','car','snow','cat','rabbit','bow','plane','trex','triceratops','longneck'].map(k=>'asobi_shape_'+k);
+  const shapes=['hearts','stars','crown','car','snow','cat','rabbit','bow','plane','trex','triceratops','longneck','smile','hanamaru','butterfly'].map(k=>'asobi_shape_'+k);
   const colors=Object.keys(D.presets).filter(k=>D.presets[k].group==='illustration');
   const inkPalette={red:'#ff243e',blue:'#0089f5',yellow:'#ed9b00',green:'#00ac57',pink:'#ff308b',purple:'#913cff',orange:'#ff6500'};
   const phrases=["できたね", "やったね", "すごい！", "じょうず", "はなまる", "えらいね", "すばらしい", "すてき！", "がんばったね", "だいすき", "よくできました", "ばっちり", "さいこう！", "おみごと！", "さすが！", "いいね！", "やったー！", "すごいね！", "よくがんばった", "えらかったね", "うれしいな", "にじゅうまる", "おおはなまる", "すてきだね", "かっこいい", "すごいぞ！", "だいせいこう", "ばっちぐー", "キラキラ！", "グッジョブ！"];
@@ -256,7 +287,7 @@
   }
   function chooseStamp(profileId,kind){
     const ink=cardColor(profile().color);
-    const groups=[['カスタム',activeArt().reverse().map(t=>t.id)],['かたち',shapes],['カラー',colors]];
+    const groups=[['カスタム',activeArt().reverse().map(t=>t.id)],['カラー',colors],['かたち',shapes]];
     const swatches=Object.keys(inkPalette).map(k=>'<button type="button" data-act="ink" data-id="'+k+'" aria-label="'+esc(D.cardColors[k])+'"></button>').join('');
     const sections=groups.filter(([,ids])=>ids.length).map(([name,ids])=>
       '<section class="'+(ids===shapes?'shape-choices':'picture-choices')+'"><div class="picker-head"><h3>'+name+'</h3>'+
@@ -506,12 +537,12 @@ function trimmedStamp(image){
       const stub=shell.querySelector('.ticket-counterfoil');
       const ticket=shell.querySelector('.ticket');
       const flap=stub.cloneNode(true);
-      flap.className='ticket-stub';
+      flap.className='ticket-stub';flap.removeAttribute('data-act');
       shell.append(flap);
 
       const width=stub.offsetWidth;
       ticket.classList.add('cutting');
-      dialogContent.querySelector('[data-act=use-confirm]').textContent='きりとりちゅう…';
+      dialogContent.querySelector('.button[data-act=use-confirm]').textContent='きりとりちゅう…';
       tearSound();
       const start=performance.now();
       await new Promise(done=>{
@@ -537,7 +568,7 @@ function trimmedStamp(image){
         shell.querySelector('.ticket-actions small').textContent='つかった：'+shortDate(t.usedAt);
         shell.querySelector('.used-stamp').style.visibility='visible';
       }
-      const button=dialogContent.querySelector('[data-act=use-confirm]');
+      const button=dialogContent.querySelector('.button[data-act=use-confirm]');
       button.dataset.act='close';button.textContent='とじる';
       dialogContent.querySelector('#dialog-title').textContent='つかったよ！';
       dialogContent.querySelector('.redeem-preview + p').style.visibility='hidden';
@@ -799,6 +830,7 @@ function trimmedStamp(image){
         },pressSequence,render);
         break;
       }
+      case 'album': if(p&&view==='history')showAlbum(p,Number(id));break;
       case 'more-history': if(view==='history'){historyLimit+=40;render();}break;
       case 'stamp-detail': {
         const e=p&&state.events.find(x=>x.profile===p.id&&x.id===id);

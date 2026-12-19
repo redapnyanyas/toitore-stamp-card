@@ -30,6 +30,9 @@
   for(const [id,name] of Object.entries({cupcake:'チョコとベリーのカップケーキ',shinkansen:'しんかんせん',excavator:'ショベルカー',ice:'にだんアイス',shooting:'ながれぼし',pancakes:'ホットケーキ'})){
     presets['asobi_art_'+id]={name,group:'illustration',art:'asobi-stamps/art-'+id+'.webp'};
   }
+  for(const [id,name] of Object.entries({smile:'にこにこ',hanamaru:'はなまる',butterfly:'ちょうちょ'})){
+    presets['asobi_shape_'+id]={name,group:'shape',art:'asobi-stamps/shape-'+id+'.svg'};
+  }
   const max = { profiles: 12, events: 50000, coupons: 10000, stamps: 120, cardFile: 64 * 1024 * 1024, backupFile: 64 * 1024 * 1024 };
   const has = (o, a) => Object.prototype.hasOwnProperty.call(o, a);
   const uid = () => {
@@ -235,20 +238,17 @@
     state.events=state.events.map(e=>replacements.get(e.id)||e);
     return {event:revised[0],made:[],finished:[]};
   }
-  // Pre-release only. Switch off before release. Keep old backups readable.
-  const previewTickets=true;
-  function seedTickets(state){
-    if(!previewTickets)return false;
-    let added=false;
-    for(const p of state.profiles){
-      if(p.previewIssued || state.coupons.length+Object.keys(rewardTypes).length>max.coupons)continue;
-      for(const [type,r] of Object.entries(rewardTypes)){
-        state.coupons.push({profile:p.id,id:uid(),type,name:r.name,pile:'normal',source:'preview',issuedAt:new Date().toISOString(),usedAt:null});
+  // The final event can also start the following card. Only take its fitting marks.
+  function completedCards(state,profileId){
+    const cards=[];
+    for(const e of state.events){
+      if(e.profile!==profileId)continue;
+      for(const pile of ['normal','gold']){
+        const c=e.before[pile];
+        if(e[pile] && c.marks.length+e[pile]>=c.goal)cards.push({e,pile,c});
       }
-      p.previewIssued=true;
-      added=true;
     }
-    return added;
+    return cards.reverse();
   }
   function couponsForProfile(state, profileId) {
     if (typeof profileId!=='string' || state.profiles.filter(p=>p.id===profileId).length!==1) return [];
@@ -262,7 +262,7 @@
     }
     // A legacy coupon with a known owner but missing source is still theirs.
     // Never infer ownership for unassigned coupons or show conflicting records.
-    return state.coupons.filter(c=>typeof c.id==='string' && c.id && c.profile===profileId
+    return state.coupons.filter(c=>c.source!=='preview' && typeof c.id==='string' && c.id && c.profile===profileId
       && !duplicates.has(c.id) && (!sources.has(c.source) || sources.get(c.source)===profileId));
   }
   function redeem(state, profileId, couponId, at=new Date().toISOString()) {
@@ -364,5 +364,5 @@
     validate(obj(b) && b.type===schema && b.version===version && dateOK(b.exportedAt),'このアプリのバックアップJSONをえらんでください。');
     return {at:b.exportedAt,data:sanitizeState(b.data)};
   }
-  return { seedTickets,stateData,defaults,cardColors,defaultColor,goalChoices,colorOK,fillLegacyCardColors,kinds,labels,rewardTypes,presets,max,fetchProfile,profileName,saveProfile,setStamp,rewardFor,points,record,undo,correct,lastEvent,stampEvents,couponsForProfile,redeem,math,removeStamp,addStamps,parseCardSource,encode,decode };
+  return { completedCards,stateData,defaults,cardColors,defaultColor,goalChoices,colorOK,fillLegacyCardColors,kinds,labels,rewardTypes,presets,max,fetchProfile,profileName,saveProfile,setStamp,rewardFor,points,record,undo,correct,lastEvent,stampEvents,couponsForProfile,redeem,math,removeStamp,addStamps,parseCardSource,encode,decode };
 });
