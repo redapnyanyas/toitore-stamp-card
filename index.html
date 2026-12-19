@@ -7,14 +7,15 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="できた！スタンプ">
   <meta name="description" content="トイレの「できた」を子ども別に集める、端末保存のスタンプカード。">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none';">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com/firebasejs/ https://apis.google.com; frame-src https://*.firebaseapp.com; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://www.googleapis.com https://apis.google.com https://www.gstatic.com; object-src 'none'; base-uri 'self'; form-action 'none';">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/stamp-card-apple-180.png">
   <link rel="icon" href="./icons/stamp-card-192.png" type="image/png">
-  <link rel="stylesheet" href="./style.css?v=v0.1.28">
+  <link rel="stylesheet" href="./style.css?v=v0.1.29">
   <title>できた！スタンプ</title>
-  <script defer src="./domain.js?v=v0.1.28"></script>
-  <script defer src="./app.js?v=v0.1.28"></script>
+  <script defer src="./domain.js?v=v0.1.29"></script>
+  <script defer src="./sync.js?v=v0.1.29"></script>
+  <script defer src="./app.js?v=v0.1.29"></script>
 </head>
 <body>
   <svg width="0" height="0" aria-hidden="true" class="ink-filter"><defs><filter id="fibres" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency=".36" numOctaves="1" result="paper"/><feDisplacementMap in="SourceGraphic" in2="paper" scale="1.95" xChannelSelector="R" yChannelSelector="G"/></filter></defs></svg>

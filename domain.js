@@ -75,7 +75,7 @@
   }
   function configOK(c, state) {
     return obj(c) && typeof c.name==='string' && c.name.length<=24 && (!c.name.trim() || str(c.name,24)) && typeof c.sit === 'boolean' && ['regular', 'bonus','gold'].includes(c.poo)
-      && num(c.goal, 5, 30) && num(c.goldGoal, 5, 30) && stampOK(c.stamp, state)
+      && num(c.goal, 5, 30) && ([1,3].includes(c.goldGoal)||num(c.goldGoal, 5, 30)) && stampOK(c.stamp, state)
       && (c.color===undefined || colorOK(c.color))
       && (c.rewardEnabled===undefined || typeof c.rewardEnabled==='boolean')
       && (c.goldRewardEnabled===undefined || typeof c.goldRewardEnabled==='boolean')
@@ -100,7 +100,7 @@
     const previous = id?fetchProfile(state,id):null;
     // Preserve an old non-step goal if left unchanged. New or changed goals use the current choices.
     validate((goalChoices.includes(data.goal) || data.goal===previous?.goal)
-      && (goalChoices.includes(data.goldGoal) || data.goldGoal===previous?.goldGoal),'ゴールは5個きざみで選んでください。');
+      && ([1,3,...goalChoices].includes(data.goldGoal) || data.goldGoal===previous?.goldGoal),'ゴールは5個きざみで選んでください。');
     const c = cleanConfig(data);
     if(!designs.includes(data.design)){
       c.design=previous ? previous.design||'animals' : designs[Math.floor(Math.random()*designs.length)];
@@ -164,6 +164,7 @@
             event.issued.push(ticket.id);
             made.push(ticket);
           }
+          event.paper={color:p.color||defaultColor,design:p.design||'animals',pattern:p.pattern||'dots',praise:p.praise!==false,reward:reward?{...reward}:null};
           finished.push(pile);
           c.completed++;
           c.marks = [];
@@ -330,11 +331,11 @@
       }
       stampIds.add(t.id); out.stamps.push({ id:t.id, name, value:t.value,...(t.archived===true?{archived:true}:{}) });
     }
-    const cleanCard=c=>{
-      validate(obj(c) && num(c.goal,5,30) && num(c.completed,0,max.events) && Array.isArray(c.marks) && c.marks.length<c.goal && c.marks.every(m=>stampOK(m,out)));
+    const cleanCard=(c,gold=false)=>{
+      validate(obj(c) && (num(c.goal,5,30)||(gold&&[1,3].includes(c.goal))) && num(c.completed,0,max.events) && Array.isArray(c.marks) && c.marks.length<c.goal && c.marks.every(m=>stampOK(m,out)));
       return copyCard(c);
     };
-    const cleanCards=c=>{ validate(obj(c)); return { normal:cleanCard(c.normal), gold:cleanCard(c.gold) }; };
+    const cleanCards=c=>{ validate(obj(c)); return { normal:cleanCard(c.normal), gold:cleanCard(c.gold,true) }; };
     for (const p of s.profiles) {
       validate(obj(p) && idOK(p.id) && !profileIds.has(p.id) && configOK(p,out));
       profileIds.add(p.id); out.profiles.push({id:p.id, ...cleanConfig(p), previewIssued:p.previewIssued===true, cards:cleanCards(p.cards)});
@@ -343,7 +344,8 @@
       validate(obj(e) && idOK(e.id) && !eventIds.has(e.id) && profileIds.has(e.profile) && dateOK(e.at) && kinds.includes(e.kind) && typeof e.diaper==='boolean' && !(e.diaper && e.kind==='sit'));
       validate(num(e.normal,0,3) && num(e.gold,0,1) && e.normal+e.gold>0 && Array.isArray(e.issued) && e.issued.length <= 2 && e.issued.every(idOK) && new Set(e.issued).size===e.issued.length);
       validate(e.stamp===undefined || stampOK(e.stamp,out));
-      eventIds.add(e.id); out.events.push({id:e.id,profile:e.profile,at:e.at,kind:e.kind,diaper:e.diaper,normal:e.normal,gold:e.gold,...(e.stamp===undefined?{}:{stamp:e.stamp}),...printFields(e.print),before:cleanCards(e.before),issued:e.issued.slice()});
+      if(e.paper!==undefined)validate(obj(e.paper)&&colorOK(e.paper.color)&&designs.includes(e.paper.design)&&patterns.includes(e.paper.pattern)&&typeof e.paper.praise==='boolean'&&(e.paper.reward===null||rewardOK(e.paper.reward)));
+      eventIds.add(e.id); out.events.push({id:e.id,profile:e.profile,at:e.at,kind:e.kind,diaper:e.diaper,normal:e.normal,gold:e.gold,...(e.stamp===undefined?{}:{stamp:e.stamp}),...printFields(e.print),...(e.paper?{paper:e.paper}:{}),before:cleanCards(e.before),issued:e.issued.slice()});
     }
     const byEvent=new Map(out.events.map(e=>[e.id,e]));
     for (const t of s.coupons) {
