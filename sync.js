@@ -48,6 +48,21 @@ service cloud.firestore {
           && request.resource.data.members is map
           && !(owner in request.resource.data.members);
       }
+      match /access/invitation {
+        allow get, delete: if isOwner();
+        allow create, update: if isOwner()
+          && request.resource.data.keys().hasOnly(['code','created'])
+          && request.resource.data.created == request.time
+          && request.resource.data.code.matches('^[a-f0-9-]{36}$');
+        allow update: if googleUser() && owner == '${uid()}'
+          && request.auth.uid != owner && request.auth.token.email_verified == true
+          && resource.data.keys().hasOnly(['code','created'])
+          && request.time < resource.data.created + duration.value(24, 'h')
+          && request.resource.data.keys().hasOnly(['proof','applicant','email'])
+          && request.resource.data.proof == resource.data.code
+          && request.resource.data.applicant == request.auth.uid
+          && request.resource.data.email == request.auth.token.email;
+      }
       match /parts/{part} {
         allow get, create, update, delete: if isOwner() ||
           (googleUser() && owner == '${uid()}'
@@ -104,21 +119,95 @@ service cloud.firestore {
      list.append(row);
    }
  }
+ const inviteRef=()=>F.doc(fire,'stampOwners',target(),'access','invitation');
+ const tokenOK=t=>typeof t==='string'&&/^[a-f0-9-]{36}$/.test(t);
+ let offer;
+ function parseLink(raw){
+   const url=new URL(raw,location.href);
+   if(url.origin!==location.origin||!url.hash.startsWith('#join=')||url.hash.length>2000)throw Error('招待リンクを確認してください。');
+   const data=JSON.parse(atob(url.hash.slice(6).replaceAll('-','+').replaceAll('_','/')));
+   const settings=config(JSON.stringify(data));
+   if(!settings.familyOwner||!tokenOK(data.code))throw Error('招待リンクが無効です。');
+   return {...settings,code:data.code};
+ }
+ function receive(){
+   if(!location.hash.startsWith('#join='))return;
+   try{
+     const next=parseLink(location.href);
+     if(link||cfg&&(target()!==next.familyOwner||cfg.projectId!==next.projectId)){
+       notice('設定済みの端末です。連携先は変更していません。');return;
+     }
+     if(cfg?.code===next.code&&cfg.sent){panel();return;}
+     offer=next;
+     open('sync','家族からの招待','<div class="sync-box"><p>接続先　'+next.projectId+'</p><p>家族から直接届いた招待だけを開いてください。参加申請すると Google のメールアドレスと家族IDが相手に届きます。記録の同期は承認後に開始します。</p>'+button('sync-accept','招待を受け取る','button primary full')+'</div>');
+   }catch{notice('招待リンクが不完全です。もう一度開いてください。');}
+   finally{window.history.replaceState(null,'',location.pathname+location.search);}
+ }
+ function inviteURL(code){
+   const raw=JSON.stringify({...config(JSON.stringify(cfg)),familyOwner:uid(),code});
+   return new URL('.',location.href).href+'#join='+btoa(raw).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
+ }
+ function showInvite(data){
+   const box=document.querySelector('#invitation');
+   if(!box)return;
+   box.replaceChildren();
+   const note=document.createElement('p');box.append(note);
+   function add(key,title){
+     const b=document.createElement('button');b.type='button';b.dataset.act='sync-'+key;b.className='button secondary full';b.textContent=title;box.append(b);
+   }
+   if(!data){note.textContent='現在の招待・申請はありません。';return;}
+   if(data.applicant){
+     note.textContent='参加申請　'+data.email+'（本人のアドレスか確認してください）';
+     add('approve','この人を承認');
+   }else if(Date.now()-data.created.toMillis()<86400000){
+     note.textContent='招待中です。リンクを本人にだけ送ってください。';
+     const field=document.createElement('textarea');field.readOnly=true;field.value=inviteURL(data.code);box.append(field);
+     add('copy-link','招待リンクをコピー');
+     if(navigator.share)add('share-link','招待リンクを送る');
+   }else note.textContent='期限切れです。新しいリンクを作ってください。';
+   add('cancel-link',data.applicant?'申請を断る':'招待を取り消す');
+ }
+ async function manageInvitation(a){
+   const acl=access(),ref=inviteRef();
+   const current=(await F.getDocFromServer(ref)).data();
+   if(a==='inbox'){showInvite(current);return;}
+   if(a==='issue'&&current&&!confirm('前のリンクや未承認の申請を無効にして、新しく招待しますか？'))return;
+   if(a!=='issue'&&!current){showInvite(null);return;}
+   if(a==='approve'&&(!validId(current.applicant)||!confirm(current.email+' に全員の記録・画像・ごほうび券の閲覧、変更、削除を許可しますか？')))return;
+   if(a==='cancel-link'&&!confirm('この招待・申請を取り消しますか？'))return;
+   await F.runTransaction(fire,async tx=>{
+     const now=(await tx.get(ref)).data();
+     if(now?.code!==current?.code||now?.proof!==current?.proof||now?.applicant!==current?.applicant)throw Error('申請を再確認してください。');
+     if(a==='issue'){tx.set(ref,{code:crypto.randomUUID(),created:F.serverTimestamp()});return;}
+     if(a==='approve'){
+       const members=membersOf((await tx.get(acl)).data());
+       members[now.applicant]??=now.email;
+       tx.set(acl,{members});
+     }
+     tx.delete(ref);
+   });
+   showInvite((await F.getDocFromServer(ref)).data());
+   if(a==='approve'){
+     const list=document.querySelector('#family-list');
+     if(list)showMembers(list,membersOf((await F.getDocFromServer(acl)).data()));
+     report('承認しました。相手の端末で同期を開始してください。');
+   }
+ }
  function panel(){
    const btn=(a,t)=>button('sync-'+a,t,'button secondary full');
    const logged=uid()&&(!link||link.uid===uid());
-   const help='<p>本人の別端末、または許可した複数の家族と共有できます。同期すると記録・設定・画像をそのプロジェクトに送信します。端末の保護者チェック設定は共有しません。</p>';
-   const setup='<p>家族は「家族用設定」を下に貼り、自分の Google アカウントでログインしてください。オーナーは専用プロジェクトでウェブアプリを登録し、Google ログインを有効化。承認済みドメインに redapnyanyas.github.io を追加し、Firestore（既定・本番）を作成してください。</p><label>firebaseConfig または家族用設定<textarea id="fb-config" placeholder="設定オブジェクトのみ。秘密鍵は入力しないでください"></textarea></label>'+btn('prepare','設定を読み込む');
-   const family=guest()?'<h3>家族として参加</h3><p>この家族IDをオーナーに送り、登録後に同期してください。家族の記録をこの端末にも保存します。</p><p id="member-id"></p>'+btn('id','家族IDをコピー'):
-     link?'<details><summary>家族共有の管理（複数人）</summary><p>初回と旧版からの更新時は下の新しいルールを公開してください。家族用設定を相手に送り、ログイン後に表示される家族IDを受け取ります。</p>'+btn('invite','家族用設定をコピー')+btn('check','登録中の家族を表示')+'<div id="family-list"></div><label>呼び名（任意）<input id="member-name" maxlength="32" placeholder="例　パパ" style="width:100%;font-size:16px"></label>'+
-     '<label>相手の家族ID<input id="member-input" autocomplete="off" autocapitalize="none" spellcheck="false" style="width:100%;font-size:16px"></label>'+btn('grant','家族を追加・名前を更新')+'<p>共有を解除しても相手の端末に保存された記録は残ります。</p></details>':'';
+   const help=cfg?.code?'': '<p>本人の別端末、または許可した複数の家族と共有できます。同期すると記録・設定・画像をそのプロジェクトに送信します。端末の保護者チェック設定は共有しません。</p>';
+   const setup='<p>家族は招待リンクを開くか下に貼り、自分の Google アカウントでログインしてください。オーナーは専用プロジェクトでウェブアプリを登録し、Google ログインを有効化。承認済みドメインに redapnyanyas.github.io を追加し、Firestore（既定・本番）を作成してください。</p><label>招待リンク・firebaseConfig・家族用設定<textarea id="fb-config" placeholder="設定オブジェクトのみ。秘密鍵は入力しないでください"></textarea></label>'+btn('prepare','設定を読み込む');
+   const family=guest()&&cfg.code&&!link?'<h3>家族として参加</h3>'+(cfg.sent===uid()?'<p>申請済みです。家族の承認後に下の同期開始を押してください。</p>':'<p>表示中のメールアドレスと家族IDをオーナーに送ります。</p>'+btn('apply','参加を申請する')):guest()?'<h3>家族として参加</h3><p>この家族IDをオーナーに送り、登録後に同期してください。家族の記録をこの端末にも保存します。</p><p id="member-id"></p>'+btn('id','家族IDをコピー'):
+     link?'<details><summary>家族共有の管理（複数人）</summary><p>招待を使う前に、下の「Firestore のルール」を一度更新してください。リンクは24時間・1人用です。1人ずつ承認してから次の人を招待してください。</p>'+btn('issue','招待リンクを作る')+btn('inbox','参加申請を確認')+'<div id="invitation"></div><details><summary>手動で家族IDを登録</summary>'+btn('invite','家族用設定をコピー')+'<label>呼び名（任意）<input id="member-name" maxlength="32" placeholder="例　パパ" style="width:100%;font-size:16px"></label>'+
+     '<label>相手の家族ID<input id="member-input" autocomplete="off" autocapitalize="none" spellcheck="false" style="width:100%;font-size:16px"></label>'+btn('grant','家族を追加・名前を更新')+'</details>'+btn('check','登録中の家族を表示')+'<div id="family-list"></div><p>共有を解除しても相手の端末に保存された記録は残ります。</p></details>':'';
    const controls=logged?'<p id="fb-account"></p>'+family+(guest()?'':'<details '+(!link?'open':'')+'><summary>Firestore のルール</summary><p>専用プロジェクトの Firestore → ルールを下記で置き換え、公開してください。ほかの用途と共用しないでください。</p><textarea readonly id="fb-rules"></textarea>'+btn('copy','ルールをコピー')+'</details>')+
     (conflict?'<p>両方に記録があります。自動統合はしません。先にバックアップを保存してください。</p>'+btn('backup','端末のバックアップを保存')+btn('pull','クラウドの内容で端末を置き換える')+(guest()?'':btn('push','端末の内容でクラウドを置き換える')):
-    btn('start',link?'今すぐ同期':'このアカウントで同期を開始')):btn('login','Google でログイン');
+    guest()&&cfg.code&&!link&&cfg.sent!==uid()?'':btn('start',link?'今すぐ同期':'このアカウントで同期を開始')):btn('login','Google でログイン');
    open('sync','複数端末で同期（上級者向け）','<div class="sync-box"><p class="sync-status" role="status"></p>'+help+(cfg?controls+btn('off','連携設定を解除') :setup)+'<p>スタンプ帳は利用中に自動同期。未使用の新しい画像は翌日以降の起動時、使用時、手動同期時に送ります。解除後も両方のデータは残ります。</p></div>');
    if(logged){
      document.querySelector('#fb-account').textContent=cfg.projectId+' / '+auth.currentUser.email;
-     if(guest())document.querySelector('#member-id').textContent=uid();
+     if(guest()){const id=document.querySelector('#member-id');if(id)id.textContent=uid();}
      else document.querySelector('#fb-rules').value=rules();
    }
    report(status);
@@ -134,7 +223,7 @@ service cloud.firestore {
      fire=f.getFirestore(instance);
      auth=a.getAuth(instance);
      await auth.authStateReady();
-     report(uid()?'ログイン済み。同期開始前にルールを確認してください。':'Google でログインしてください。');
+     report(uid()?(guest()?'ログイン済みです。':'ログイン済み。同期開始前にルールを確認してください。'):'Google でログインしてください。');
      if(link&&uid()===link.uid){bind();listen();}
    })();
    try{await loading;}catch(e){loading=null;throw e;}
@@ -272,7 +361,7 @@ service cloud.firestore {
      }
      if(owner!==target()||actor!==uid())throw Error("アカウントが変わりました。");
      link={uid:actor,owner,version:next.version,parts:next.parts,day:day()};
-     persist();conflict=null;
+     delete cfg.code;delete cfg.sent;persist();conflict=null;
      if(!remote||remote.version===head.version)remote=next;
      report('同期済み '+new Date().toLocaleString('ja-JP')+(deferred.length?'（新しい画像は送信待ち）':''));
      if(choice){remote=next;listen();if(document.querySelector('dialog[open] .sync-box'))panel();}
@@ -281,6 +370,24 @@ service cloud.firestore {
  async function action(a){
    try{
      if(a==='open'){panel();return;}
+     if(a==='accept'&&offer&&!link){
+       cfg=offer;offer=null;persist();panel();await init();if(document.querySelector('dialog[open] .sync-box'))panel();return;
+     }
+     if(['issue','inbox','approve','cancel-link'].includes(a)){
+       try{await manageInvitation(a);}catch(e){if(e.code!=='permission-denied')throw e;report('招待用の新しい Firestore ルールを公開してください。');}
+       return;
+     }
+     if(a==='copy-link'||a==='share-link'){
+       const url=document.querySelector('#invitation textarea')?.value;
+       if(!url)return;
+       if(a==='share-link'){await navigator.share({url});return;}
+       await navigator.clipboard.writeText(url);report('招待リンクをコピーしました。');return;
+     }
+     if(a==='apply'&&guest()&&uid()&&cfg.code&&!link){
+       try{await F.setDoc(inviteRef(),{proof:cfg.code,applicant:uid(),email:auth.currentUser.email});}
+       catch(e){if(e.code!=='permission-denied')throw e;report('招待が期限切れ、使用済み、または無効です。家族に確認してください。');return;}
+       cfg.sent=uid();persist();report('参加を申請しました。');if(document.querySelector('dialog[open] .sync-box'))panel();return;
+     }
      if(a==='backup'){backup();return;}
      if(a==='id'&&guest()&&uid()){await navigator.clipboard.writeText(uid());report('家族IDをコピーしました。');return;}
      if(a==='invite'){
@@ -302,7 +409,7 @@ service cloud.firestore {
        const exists=Object.hasOwn(previous,id);
        if(a!=='grant'&&!exists){showMembers(list,previous);return;}
        if(a.startsWith('rename:')){
-         input.value=id;label.value=previous[id];label.focus();return;
+         input.closest('details').open=true;input.value=id;label.value=previous[id];label.focus();return;
        }
        const prompt=a==='grant'?(exists?previous[id]+' の呼び名を「'+name+'」に変更しますか？':name+' に全員の記録・画像・ごほうび券の閲覧、変更、削除を許可しますか？'):previous[id]+' の共有を解除しますか？ 保存済みの記録は相手の端末に残ります。';
        if(!confirm(prompt+'\n家族ID '+id))return;
@@ -326,21 +433,23 @@ service cloud.firestore {
      }
      if(busy)return;
      if(a==='prepare'&&!cfg){
-       cfg=config(document.querySelector('#fb-config').value);persist();await init();if(document.querySelector('dialog[open] .sync-box'))panel();return;
+       const raw=document.querySelector('#fb-config').value.trim();cfg=raw.includes('#join=')?parseLink(raw):config(raw);persist();await init();if(document.querySelector('dialog[open] .sync-box'))panel();return;
      }
      if(!auth){await init();panel();return;}
      if(a==='login'){
        await A.signInWithPopup(auth,new A.GoogleAuthProvider());
        if(link&&link.uid!==uid())throw Error('元のアカウントでログインしてください。');
-       report(guest()?'家族IDをオーナーに送ってください。':'ログインしました。ルールを公開してください。');if(document.querySelector('dialog[open] .sync-box'))panel();return;
+       report(guest()?(cfg.code?'家族の参加画面を確認してください。':'家族IDをオーナーに送ってください。'):'ログインしました。ルールを公開してください。');if(document.querySelector('dialog[open] .sync-box'))panel();return;
      }
      if(['push','pull'].includes(a)&&!confirm('選択した側のデータで置き換えます。よろしいですか？'))return;
      if(!['start','push','pull'].includes(a)||guest()&&a==='push')return;
      bind();await sync(a);
    }catch(e){failed(e);}
  }
+ window.addEventListener('hashchange',receive);
  function start(){
-   if(cfg)init().catch(failed);
+   receive();
+   if(cfg)init().then(()=>{if(document.querySelector('dialog[open] .sync-box .sync-status'))panel();}).catch(failed);
  }
  window.addEventListener('online',()=>{if(cfg&&!loading)start();else if(link&&uid()===link.uid){bind();listen();}});
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)queue();});
