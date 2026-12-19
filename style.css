@@ -312,7 +312,8 @@ form label small{font-weight:600;font-size:.75rem;color:var(--muted)}
 .stamp-ready .mini-button{flex:none;min-width:54px;min-height:44px;margin:0;padding:4px 7px}
 .mark.stamp-target{background:var(--purple-pale);border:2px solid var(--stamp-ink);outline:1px solid var(--stamp-ink);outline-offset:1px}
 .stamp-grid{align-items:end}
-.stamp-grid .mark{width:100%}
+.stamp-grid > .mark{box-sizing:border-box;width:100%;height:auto;min-height:0;aspect-ratio:1/1;contain:size}
+.stamp-grid > .mark > button{border-radius:inherit;min-height:0;min-width:0}
 .mark.stamp-target{position:relative;overflow:visible}
 .stamp-target button{width:100%;height:100%;min-width:0;min-height:0;padding:0;border:0;border-radius:inherit;background:white;cursor:pointer}
 .stamp-place-label{position:absolute;bottom:calc(100% + 15px);left:50%;transform:translateX(-50%);font-size:14px;line-height:22px;color:white;background:var(--purple);font-weight:900;border-radius:12px;width:44px}
@@ -461,7 +462,7 @@ dialog[data-theme]:not([data-theme=yellow],[data-theme=orange]) .button.primary{
 .stamp-ready{position:absolute;top:22px;right:5px;background:transparent;margin:0;padding:0}
 .stamp-card:has(.stamp-ready) :is(.shine,.balloons){visibility:hidden}
 .stamp-ready .mini-button{min-width:0;padding:3px;font-size:min(3.8cqw,14px)}
-.stamp-grid .mark.next{position:relative;border:2px dashed var(--accent);border-radius:50%;overflow:visible}
+.stamp-grid .mark.next{position:relative;border:2px dashed var(--accent);border-radius:22%;overflow:visible}
 .mark.next .stamp-place-label{width:86%;text-align:center;color:white;-webkit-text-fill-color:white;bottom:40%;font-size:min(4.4cqw,17px);line-height:1.35}
 .mark.next .stamp-place-label::after{height:min(3.8cqw,14px)}
 .stamp-grid .mark.stamp-target{outline:2px solid var(--accent)}
@@ -516,8 +517,8 @@ dialog[data-theme]:not([data-theme=yellow],[data-theme=orange]) .button.primary{
 :root[data-theme] .stamp-grid .mark.next{border-color:var(--purple)}
 :root[data-theme] .stamp-grid .mark:last-child{border:4px double var(--accent);overflow:visible}
 .stamp-grid .mark:last-child::after{content:"★";position:absolute;right:-5px;top:-10px;font-size:14px;line-height:1;color:var(--accent);text-shadow:0 0 2px white;pointer-events:none}
-.gold-card .stamp-grid:has(:only-child) .mark{grid-column:3}
-.gold-card .stamp-grid:has(:nth-child(3):last-child) .mark:first-child{grid-column:2}
+.gold-card .stamp-grid > .mark:only-child{grid-column:3}
+.gold-card .stamp-grid:has(> .mark:nth-child(3):last-child) > .mark:first-child{grid-column:2}
 .stamp-ready{inset:3px 5px auto auto;z-index:2}
 .stamp-card:has(.stamp-ready) .compact-title span:last-child{visibility:hidden}
 .next-title{margin:12px 0 6px;color:var(--purple)}
