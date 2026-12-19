@@ -196,37 +196,44 @@ service cloud.firestore {
  function panel(){
    const btn=(a,t)=>button('sync-'+a,t,'button secondary full');
    const logged=uid()&&(!link||link.uid===uid());
-   const help=cfg?.code?'': '<p>本人の別端末、または許可した複数の家族と共有できます。同期すると記録・設定・画像をそのプロジェクトに送信します。端末の保護者チェック設定は共有しません。</p>';
-   const setup='<p>家族は招待リンクを開くか下に貼り、自分の Google アカウントでログインしてください。オーナーは専用プロジェクトでウェブアプリを登録し、Google ログインを有効化。承認済みドメインに redapnyanyas.github.io を追加し、Firestore（既定・本番）を作成してください。</p><label>招待リンク・firebaseConfig・家族用設定<textarea id="fb-config" placeholder="設定オブジェクトのみ。秘密鍵は入力しないでください"></textarea></label>'+btn('prepare','設定を読み込む');
+   const help=!cfg||cfg.code?'': '<p>本人の別端末、または許可した複数の家族と共有できます。同期すると記録・設定・画像をそのプロジェクトに送信します。端末の保護者チェック設定は共有しません。</p>';
+   const setup='<label for="fb-config">招待リンク・firebaseConfig・家族用設定</label><textarea id="fb-config" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="設定をここに貼り付けてください。秘密鍵は入力しないでください。"></textarea>'+btn('prepare','設定を読み込む')+'<p id="setup-feedback" role="alert"></p><details><summary>設定の入手方法</summary><p>家族は届いた招待リンクを貼ってください。本人の別端末は同じ firebaseConfig を使います。初めてのオーナーは Firebase でウェブアプリを登録し、Google ログインを有効化。承認済みドメインに redapnyanyas.github.io を追加し、Firestore（既定・本番）を作成してください。</p></details>';
    const family=guest()&&cfg.code&&!link?'<h3>家族として参加</h3>'+(cfg.sent===uid()?'<p>申請済みです。家族の承認後に下の同期開始を押してください。</p>':'<p>表示中のメールアドレスと家族IDをオーナーに送ります。</p>'+btn('apply','参加を申請する')):guest()?'<h3>家族として参加</h3><p>この家族IDをオーナーに送り、登録後に同期してください。家族の記録をこの端末にも保存します。</p><p id="member-id"></p>'+btn('id','家族IDをコピー'):
      link?'<details><summary>家族共有の管理（複数人）</summary><p>招待を使う前に、下の「Firestore のルール」を一度更新してください。リンクは24時間・1人用です。1人ずつ承認してから次の人を招待してください。</p>'+btn('issue','招待リンクを作る')+btn('inbox','参加申請を確認')+'<div id="invitation"></div><details><summary>手動で家族IDを登録</summary>'+btn('invite','家族用設定をコピー')+'<label>呼び名（任意）<input id="member-name" maxlength="32" placeholder="例　パパ" style="width:100%;font-size:16px"></label>'+
      '<label>相手の家族ID<input id="member-input" autocomplete="off" autocapitalize="none" spellcheck="false" style="width:100%;font-size:16px"></label>'+btn('grant','家族を追加・名前を更新')+'</details>'+btn('check','登録中の家族を表示')+'<div id="family-list"></div><p>共有を解除しても相手の端末に保存された記録は残ります。</p></details>':'';
    const controls=logged?'<p id="fb-account"></p>'+family+(guest()?'':'<details '+(!link?'open':'')+'><summary>Firestore のルール</summary><p>専用プロジェクトの Firestore → ルールを下記で置き換え、公開してください。ほかの用途と共用しないでください。</p><textarea readonly id="fb-rules"></textarea>'+btn('copy','ルールをコピー')+'</details>')+
     (conflict?'<p>両方に記録があります。自動統合はしません。先にバックアップを保存してください。</p>'+btn('backup','端末のバックアップを保存')+btn('pull','クラウドの内容で端末を置き換える')+(guest()?'':btn('push','端末の内容でクラウドを置き換える')):
     guest()&&cfg.code&&!link&&cfg.sent!==uid()?'':btn('start',link?'今すぐ同期':'このアカウントで同期を開始')):btn('login','Google でログイン');
-   open('sync','複数端末で同期（上級者向け）','<div class="sync-box"><p class="sync-status" role="status"></p>'+help+(cfg?controls+btn('off','連携設定を解除') :setup)+'<p>スタンプ帳は利用中に自動同期。未使用の新しい画像は翌日以降の起動時、使用時、手動同期時に送ります。解除後も両方のデータは残ります。</p></div>');
-   if(logged){
+   open('sync','複数端末で同期','<div class="sync-box"><p class="sync-status" role="status"></p>'+help+(cfg?(connected?controls:btn('retry','接続を再試行'))+btn('off','連携設定を解除') :setup)+'<p>スタンプ帳は利用中に自動同期。未使用の新しい画像は翌日以降の起動時、使用時、手動同期時に送ります。解除後も両方のデータは残ります。</p></div>');
+   if(logged&&connected){
      document.querySelector('#fb-account').textContent=cfg.projectId+' / '+auth.currentUser.email;
      if(guest()){const id=document.querySelector('#member-id');if(id)id.textContent=uid();}
      else document.querySelector('#fb-rules').value=rules();
    }
    report(status);
  }
+ let connected=false,preparing=false;
+ async function bounded(task){
+   let timeout;
+   try{return await Promise.race([task,new Promise((_,reject)=>{
+     timeout=setTimeout(()=>reject(Error('接続がタイムアウトしました。通信を確認して再試行してください。')),15000);
+   })]);}finally{clearTimeout(timeout);}
+ }
  async function init(){
    if(loading)return loading;
    loading=(async()=>{
      report('Firebase に接続中…');
      const base='https://www.gstatic.com/firebasejs/12.6.0/firebase-';
-     const [app,a,f]=await Promise.all(['app','auth','firestore'].map(n=>import(base+n+'.js')));
+     const [app,a,f]=await bounded(Promise.all(['app','auth','firestore'].map(n=>import(base+n+'.js'))));
      A=a;F=f;
      const instance=app.initializeApp(config(JSON.stringify(cfg)),'toitore-'+cfg.projectId);
      fire=f.getFirestore(instance);
      auth=a.getAuth(instance);
-     await auth.authStateReady();
+     await bounded(auth.authStateReady());connected=true;
      report(uid()?(guest()?'ログイン済みです。':'ログイン済み。同期開始前にルールを確認してください。'):'Google でログインしてください。');
      if(link&&uid()===link.uid){bind();listen();}
    })();
-   try{await loading;}catch(e){loading=null;throw e;}
+   try{await loading;}catch(e){loading=null;connected=false;throw e;}
  }
  function listen(){
    stop?.();
@@ -425,6 +432,7 @@ service cloud.firestore {
      }
      if(a==='copy'&&!guest()&&validId(uid())){await navigator.clipboard.writeText(rules());report('コピーしました。');return;}
      if(a==='off'){
+       if(preparing){report('読み込み中です。少しお待ちください。');return;}
        if(busy){report('同期処理の終了後に解除してください。');return;}
        if(!confirm('端末にデータを残して連携を解除しますか？'))return;
        stop?.();localStorage.removeItem(key);link=null;remote=null;
@@ -432,9 +440,37 @@ service cloud.firestore {
        location.reload();return;
      }
      if(busy)return;
-     if(a==='prepare'&&!cfg){
-       const raw=document.querySelector('#fb-config').value.trim();cfg=raw.includes('#join=')?parseLink(raw):config(raw);persist();await init();if(document.querySelector('dialog[open] .sync-box'))panel();return;
+     if(a==='retry'){
+       report('再接続しています…');await init();if(document.querySelector('dialog[open] .sync-box'))panel();return;
      }
+     if(a==='prepare'&&!cfg&&!preparing){
+       const field=document.querySelector('#fb-config');
+       const btn=document.querySelector('[data-act="sync-prepare"]');
+       const feedback=document.querySelector('#setup-feedback');
+       const raw=field.value.trim().replace(/[“”]/g,'"').replace(/[‘’]/g,"'");
+       field.blur();preparing=true;
+       if(btn){btn.disabled=true;btn.textContent='読み込み中…';}
+       feedback.textContent='Firebase に接続しています…';
+       try{
+         if(!raw)throw Error('入力欄に設定または招待リンクを貼り付けてください。');
+         const next=raw.includes('#join=')?parseLink(raw):config(raw);
+         cfg=next;
+         await init();
+         try{persist();}catch(err){cfg=null;connected=false;loading=null;auth=null;throw err;}
+         if(document.querySelector('dialog[open] .sync-box'))panel();
+       }catch(e){
+         if(!connected)cfg=null;
+         const msg=e.name==='SyntaxError'||e.name==='InvalidCharacterError'?'設定が途中で切れていないか確認してください。':
+           e.name==='TypeError'?'読み込めませんでした。通信環境と招待リンクを確認してください。':
+           e.name==='QuotaExceededError'?'端末に設定を保存できません。空き容量を確認してください。':e.message;
+         report(msg);feedback.textContent=msg;
+         if(btn){btn.disabled=false;btn.textContent='設定を読み込む';}
+         if(feedback.isConnected)feedback.scrollIntoView?.({block:'nearest'});
+         else if(document.querySelector('dialog[open] .sync-box'))panel();
+       }finally{preparing=false;}
+       return;
+     }
+     if(a==='prepare')return;
      if(!auth){await init();panel();return;}
      if(a==='login'){
        await A.signInWithPopup(auth,new A.GoogleAuthProvider());
