@@ -13,7 +13,9 @@ window.createCardSync=function({read,replace,blocked,open,button,backup,notice})
  const guest=()=>!!cfg?.familyOwner&&cfg.familyOwner!==uid();
  const target=()=>cfg?.familyOwner||uid();
  let owner,actor;
+ const wrongDevice=()=>cfg?.deviceUid&&uid()&&cfg.deviceUid!==uid();
  function bind(){
+   if(wrongDevice())throw Error('元の端末と同じ Google アカウントを選んでください。');
    if(!validId(uid())||!validId(target())||link&&(link.uid!==uid()||(link.owner||link.uid)!==target()))throw Error('連携したアカウントを確認してください。');
    actor=uid();owner=target();
  }
@@ -96,6 +98,11 @@ service cloud.firestore {
      const invitation=JSON.parse(raw);
      if(!validId(invitation.familyOwner)||Object.keys(result).some(k=>invitation[k]!==result[k]))throw Error('家族用設定をコピーし直してください。');
      result.familyOwner=invitation.familyOwner;
+   }
+   if(raw.includes('"deviceUid"')){
+     const id=JSON.parse(raw).deviceUid;
+     if(!validId(id)||!result.familyOwner)throw Error('自分用設定をコピーし直してください。');
+     result.deviceUid=id;
    }
    return result;
  }
@@ -200,15 +207,16 @@ service cloud.firestore {
  }
  function panel(){
    const btn=(a,t)=>button('sync-'+a,t,'button secondary full');
-   const logged=uid()&&(!link||link.uid===uid());
+   const logged=!wrongDevice()&&uid()&&(!link||link.uid===uid());
    const help=!cfg||cfg.code?'': '<p>本人の別端末、または許可した複数の家族と共有できます。同期すると記録・設定・画像をそのプロジェクトに送信します。端末の保護者チェック設定は共有しません。</p>';
-   const setup='<label for="fb-config">招待リンク・firebaseConfig・家族用設定</label><textarea id="fb-config" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="設定をここに貼り付けてください。秘密鍵は入力しないでください。"></textarea>'+btn('prepare','設定を読み込む')+'<p id="setup-feedback" role="alert"></p><details><summary>設定の入手方法</summary><p>家族は届いた招待リンクを貼ってください。本人の別端末は同じ firebaseConfig を使います。初めてのオーナーは Firebase でウェブアプリを登録し、Google ログインを有効化。承認済みドメインに redapnyanyas.github.io を追加し、Firestore（既定・本番）を作成してください。</p></details>';
-   const family=guest()&&cfg.code&&!link?'<h3>家族として参加</h3>'+(cfg.sent===uid()?'<p>申請済みです。家族の承認後に下の同期開始を押してください。</p>':'<p>表示中のメールアドレスと家族IDをオーナーに送ります。</p>'+btn('apply','参加を申請する')):guest()?'<h3>家族として参加</h3><p>この家族IDをオーナーに送り、登録後に同期してください。家族の記録をこの端末にも保存します。</p><p id="member-id"></p>'+btn('id','家族IDをコピー'):
+   const devices=link?'<details><summary>自分の別端末を追加</summary><p>同じ Google アカウントで使うスマホやタブレット用です。家族の招待・承認やルールの再設定は不要です。</p><ol><li>この端末で「今すぐ同期」を押し、同期済みを確認します。</li><li>下の設定をコピーして、自分の別端末に送ります。</li><li>別端末で「複数端末で同期」を開き、設定を貼って「設定を読み込む」を押します。</li><li>上に表示されたアカウントでログインし、同期を開始します。</li></ol>'+btn('device','自分用設定をコピー')+'</details>':'';
+   const setup='<details><summary>自分の2台目以降の設定方法</summary><p>元の端末の「複数端末で同期」→「自分の別端末を追加」→「自分用設定をコピー」で取得した設定を下に貼ります。</p><p>「設定を読み込む」→ 同じ Google アカウントでログイン →「このアカウントで同期を開始」の順です。空の端末には記録が届きます。カードの新規作成や家族の承認は不要です。</p><p>両方に記録がある場合は先にバックアップしてください。記録は自動で合体しません。</p></details><label for="fb-config">自分用設定・招待リンク・firebaseConfig・家族用設定</label><textarea id="fb-config" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="設定をここに貼り付けてください。秘密鍵は入力しないでください。"></textarea>'+btn('prepare','設定を読み込む')+'<p id="setup-feedback" role="alert"></p><details><summary>設定の入手方法</summary><p>家族は届いた招待リンクを貼ってください。本人の別端末には「自分用設定」を使います。初めてのオーナーは Firebase でウェブアプリを登録し、Google ログインを有効化。承認済みドメインに redapnyanyas.github.io を追加し、Firestore（既定・本番）を作成してください。</p></details>';
+   const family=cfg?.deviceUid&&!link?'<p>自分の別端末として接続します。アカウントを確認して同期を開始してください。両方に記録がある場合は先にバックアップしてください。</p>':guest()&&cfg.code&&!link?'<h3>家族として参加</h3>'+(cfg.sent===uid()?'<p>申請済みです。家族の承認後に下の同期開始を押してください。</p>':'<p>表示中のメールアドレスと家族IDをオーナーに送ります。</p>'+btn('apply','参加を申請する')):guest()?'<h3>家族として参加</h3><p>この家族IDをオーナーに送り、登録後に同期してください。家族の記録をこの端末にも保存します。</p><p id="member-id"></p>'+btn('id','家族IDをコピー'):
      link?'<details><summary>家族共有の管理（複数人）</summary><p>招待を使う前に、下の「Firestore のルール」を一度更新してください。リンクは24時間・1人用です。1人ずつ承認してから次の人を招待してください。</p>'+btn('issue','招待リンクを作る')+btn('inbox','参加申請を確認')+'<div id="invitation"></div><details><summary>手動で家族IDを登録</summary>'+btn('invite','家族用設定をコピー')+'<label>呼び名（任意）<input id="member-name" maxlength="32" placeholder="例　パパ" style="width:100%;font-size:16px"></label>'+
      '<label>相手の家族ID<input id="member-input" autocomplete="off" autocapitalize="none" spellcheck="false" style="width:100%;font-size:16px"></label>'+btn('grant','家族を追加・名前を更新')+'</details>'+btn('check','登録中の家族を表示')+'<div id="family-list"></div><p>共有を解除しても相手の端末に保存された記録は残ります。</p></details>':'';
-   const controls=logged?'<p id="fb-account"></p>'+family+(guest()?'':'<details '+(!link?'open':'')+'><summary>Firestore のルール</summary><p>専用プロジェクトの Firestore → ルールを下記で置き換え、公開してください。ほかの用途と共用しないでください。</p><textarea readonly id="fb-rules"></textarea>'+btn('copy','ルールをコピー')+'</details>')+
-    (conflict?'<p>両方に記録があります。自動統合はしません。先にバックアップを保存してください。</p>'+btn('backup','端末のバックアップを保存')+btn('pull','クラウドの内容で端末を置き換える')+(guest()?'':btn('push','端末の内容でクラウドを置き換える')):
-    guest()&&cfg.code&&!link&&cfg.sent!==uid()?'':btn('start',link?'今すぐ同期':'このアカウントで同期を開始')):btn('login','Google でログイン');
+   const controls=logged?'<p id="fb-account"></p>'+devices+family+(guest()||cfg.deviceUid&&!link?'':'<details '+(!link?'open':'')+'><summary>Firestore のルール</summary><p>専用プロジェクトの Firestore → ルールを下記で置き換え、公開してください。ほかの用途と共用しないでください。</p><textarea readonly id="fb-rules"></textarea>'+btn('copy','ルールをコピー')+'</details>')+
+    (conflict?'<p>両方に記録があります。自動統合はしません。先にバックアップしてください。「クラウドの内容」でこの端末の記録が、「端末の内容」で共有中の記録が上書きされます。</p>'+btn('backup','端末のバックアップを保存')+btn('pull','クラウドの内容で端末を置き換える')+(guest()?'':btn('push','端末の内容でクラウドを置き換える')):
+    guest()&&cfg.code&&!link&&cfg.sent!==uid()?'':btn('start',link?'今すぐ同期':'このアカウントで同期を開始')):(wrongDevice()?'<p>アカウントが違います。元の端末と同じ Google アカウントを選んでください。</p>':cfg?.deviceUid?'<p>元の端末と同じ Google アカウントでログインしてください。</p>':'')+btn('login',wrongDevice()?'Google アカウントを選び直す':'Google でログイン');
    open('sync','複数端末で同期','<div class="sync-box"><p class="sync-status" role="status"></p>'+help+(cfg?(connected?controls:btn('retry','接続を再試行'))+btn('off','連携設定を解除') :setup)+'<p>スタンプ帳は利用中に自動同期。カスタムスタンプも追加後すぐに自動同期します。解除後も両方のデータは残ります。</p></div>');
    const banner=document.querySelector('dialog[open] .sync-box .sync-status');
    const header=banner?.closest('dialog')?.querySelector('.dialog-head');
@@ -220,7 +228,7 @@ service cloud.firestore {
    if(logged&&connected){
      document.querySelector('#fb-account').textContent=cfg.projectId+' / '+auth.currentUser.email;
      if(guest()){const id=document.querySelector('#member-id');if(id)id.textContent=uid();}
-     else document.querySelector('#fb-rules').value=rules();
+     else if(document.querySelector('#fb-rules'))document.querySelector('#fb-rules').value=rules();
    }
    report(status);
  }
@@ -242,7 +250,7 @@ service cloud.firestore {
      fire=f.getFirestore(instance);
      auth=a.getAuth(instance);
      await bounded(auth.authStateReady());connected=true;
-     report(uid()?(guest()?'ログイン済みです。':'ログイン済み。同期開始前にルールを確認してください。'):'Google でログインしてください。');
+     report(wrongDevice()?'アカウントを選び直してください。':uid()&&cfg.deviceUid?'ログイン済みです。':uid()?(guest()?'ログイン済みです。':'ログイン済み。同期開始前にルールを確認してください。'):'Google でログインしてください。');
      if(link&&uid()===link.uid){bind();listen();}
    })();
    try{await loading;}catch(e){loading=null;connected=false;throw e;}
@@ -368,7 +376,7 @@ service cloud.firestore {
      }
      if(owner!==target()||actor!==uid())throw Error("アカウントが変わりました。");
      link={uid:actor,owner,version:next.version,parts:next.parts};
-     delete cfg.code;delete cfg.sent;persist();conflict=null;
+     delete cfg.code;delete cfg.sent;delete cfg.deviceUid;persist();conflict=null;
      if(!remote||remote.version===head.version)remote=next;
      report('同期済み '+new Date().toLocaleString('ja-JP'));
      if(choice){remote=next;listen();if(document.querySelector('dialog[open] .sync-box'))panel();}
@@ -397,9 +405,15 @@ service cloud.firestore {
      }
      if(a==='backup'){backup();return;}
      if(a==='id'&&guest()&&uid()){await navigator.clipboard.writeText(uid());report('家族IDをコピーしました。');return;}
+     if(a==='device'&&link&&link.uid===uid()){
+       bind();
+       const {apiKey,appId,projectId,authDomain}=cfg;
+       await navigator.clipboard.writeText(JSON.stringify({apiKey,appId,projectId,authDomain,familyOwner:target(),deviceUid:uid()}));
+       report('自分用設定をコピーしました。別端末の同期画面に貼り付けてください。');return;
+     }
      if(a==='invite'){
        access();
-       await navigator.clipboard.writeText(JSON.stringify({...cfg,familyOwner:uid()}));
+       await navigator.clipboard.writeText(JSON.stringify({apiKey:cfg.apiKey,appId:cfg.appId,projectId:cfg.projectId,authDomain:cfg.authDomain,familyOwner:uid()}));
        report('家族用設定をコピーしました。共有する相手にだけ送ってください。');return;
      }
      if(a==='grant'||a==='check'||a.startsWith('revoke:')||a.startsWith('rename:')){
@@ -473,9 +487,11 @@ service cloud.firestore {
      if(a==='prepare')return;
      if(!auth){await init();panel();return;}
      if(a==='login'){
-       await A.signInWithPopup(auth,new A.GoogleAuthProvider());
+       const provider=new A.GoogleAuthProvider();
+       if(cfg.deviceUid)provider.setCustomParameters({prompt:'select_account'});
+       await A.signInWithPopup(auth,provider);
        if(link&&link.uid!==uid())throw Error('元のアカウントでログインしてください。');
-       report(guest()?(cfg.code?'家族の参加画面を確認してください。':'家族IDをオーナーに送ってください。'):'ログインしました。ルールを公開してください。');if(document.querySelector('dialog[open] .sync-box'))panel();return;
+       report(cfg.deviceUid?(wrongDevice()?'アカウントを選び直してください。':'自分用設定を読み込みました。'):guest()?(cfg.code?'家族の参加画面を確認してください。':'家族IDをオーナーに送ってください。'):'ログインしました。ルールを公開してください。');if(document.querySelector('dialog[open] .sync-box'))panel();return;
      }
      if(['push','pull'].includes(a)&&!confirm('選択した側のデータで置き換えます。よろしいですか？'))return;
      if(!['start','push','pull'].includes(a)||guest()&&a==='push')return;
