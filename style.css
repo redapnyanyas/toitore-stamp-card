@@ -533,5 +533,8 @@ dialog[data-theme]:not([data-theme=yellow],[data-theme=orange]) .button.primary{
 .sync-box #setup-feedback:empty{display:none}
 .sync-box summary{padding-block:9px}
 .sync-box textarea:focus{outline:2px solid var(--accent)}
-.sync-box .sync-status{font-weight:700}
+.dialog-head.sync-head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;z-index:3}
+.sync-head .sync-status{grid-column:1/-1;margin:0;padding:7px 10px;border-radius:10px;background:white;color:var(--ink);font-size:16px;line-height:1.4;font-weight:700;overflow-wrap:anywhere;max-height:25dvh;overflow:auto}
+.sync-head .sync-status.sync-warning{background:#fff7ec;color:#922b17}
+.sync-head .sync-status:empty{display:none}
 

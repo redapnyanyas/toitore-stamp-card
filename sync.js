@@ -74,7 +74,11 @@ service cloud.firestore {
 }`;
  function report(msg){
    status=msg;
-   for(const el of document.querySelectorAll('.sync-status'))el.textContent=msg;
+   for(const el of document.querySelectorAll('.sync-status')){
+     el.textContent=msg;
+     el.scrollTop=0;
+     el.classList.toggle('sync-warning',/未完了|一時停止|エラー|失敗|確認してください|タイムアウト|できません|無効/.test(msg));
+   }
  }
  function failed(e){
    const why=e.code==='permission-denied'?guest()?'オーナーに家族IDの登録とルールの公開を確認してください。':'Firestore のルールと UID を確認してください。':
@@ -170,7 +174,7 @@ service cloud.firestore {
  async function manageInvitation(a){
    const acl=access(),ref=inviteRef();
    const current=(await F.getDocFromServer(ref)).data();
-   if(a==='inbox'){showInvite(current);return;}
+   if(a==='inbox'){showInvite(current);report(current?.applicant?'参加申請が届いています。':current?'招待の状況を表示しました。':'現在の招待・申請はありません。');return;}
    if(a==='issue'&&current&&!confirm('前のリンクや未承認の申請を無効にして、新しく招待しますか？'))return;
    if(a!=='issue'&&!current){showInvite(null);return;}
    if(a==='approve'&&(!validId(current.applicant)||!confirm(current.email+' に全員の記録・画像・ごほうび券の閲覧、変更、削除を許可しますか？')))return;
@@ -187,6 +191,8 @@ service cloud.firestore {
      tx.delete(ref);
    });
    showInvite((await F.getDocFromServer(ref)).data());
+   if(a==='issue')report('招待リンクを作りました。');
+   if(a==='cancel-link')report('招待・申請を取り消しました。');
    if(a==='approve'){
      const list=document.querySelector('#family-list');
      if(list)showMembers(list,membersOf((await F.getDocFromServer(acl)).data()));
@@ -205,6 +211,13 @@ service cloud.firestore {
     (conflict?'<p>両方に記録があります。自動統合はしません。先にバックアップを保存してください。</p>'+btn('backup','端末のバックアップを保存')+btn('pull','クラウドの内容で端末を置き換える')+(guest()?'':btn('push','端末の内容でクラウドを置き換える')):
     guest()&&cfg.code&&!link&&cfg.sent!==uid()?'':btn('start',link?'今すぐ同期':'このアカウントで同期を開始')):btn('login','Google でログイン');
    open('sync','複数端末で同期','<div class="sync-box"><p class="sync-status" role="status"></p>'+help+(cfg?(connected?controls:btn('retry','接続を再試行'))+btn('off','連携設定を解除') :setup)+'<p>スタンプ帳は利用中に自動同期。未使用の新しい画像は翌日以降の起動時、使用時、手動同期時に送ります。解除後も両方のデータは残ります。</p></div>');
+   const banner=document.querySelector('dialog[open] .sync-box .sync-status');
+   const header=banner?.closest('dialog')?.querySelector('.dialog-head');
+   if(header){
+     header.classList.add('sync-head');
+     banner.setAttribute('aria-atomic','true');
+     header.append(banner);
+   }
    if(logged&&connected){
      document.querySelector('#fb-account').textContent=cfg.projectId+' / '+auth.currentUser.email;
      if(guest()){const id=document.querySelector('#member-id');if(id)id.textContent=uid();}
@@ -411,7 +424,7 @@ service cloud.firestore {
        const name=label.value.trim().slice(0,32)||'家族';
        const previous=membersOf((await F.getDocFromServer(ref)).data());
        if(!list.isConnected)return;
-       if(a==='check'){showMembers(list,previous);return;}
+       if(a==='check'){showMembers(list,previous);report('登録中の家族は'+Object.keys(previous).length+'人です。');return;}
        if(!validId(id)||id===uid()){report('相手の家族IDを貼り付けてください。');return;}
        const exists=Object.hasOwn(previous,id);
        if(a!=='grant'&&!exists){showMembers(list,previous);return;}
@@ -485,7 +498,7 @@ service cloud.firestore {
  window.addEventListener('hashchange',receive);
  function start(){
    receive();
-   if(cfg)init().then(()=>{if(document.querySelector('dialog[open] .sync-box .sync-status'))panel();}).catch(failed);
+   if(cfg)init().then(()=>{if(document.querySelector('dialog[open] .sync-status'))panel();}).catch(failed);
  }
  window.addEventListener('online',()=>{if(cfg&&!loading)start();else if(link&&uid()===link.uid){bind();listen();}});
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)queue();});
