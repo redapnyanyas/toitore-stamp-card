@@ -2,11 +2,17 @@
 const scope=self.registration.scope;
 const prefix='toitore-shell:'+scope+':';
 // A distinct URL avoids promoting old HTTP-cached JS into a new offline shell.
-const revision='v0.1.26';
+const revision='v0.1.27';
 const cacheName=prefix+revision;
 const versioned=path=>path+'?v='+revision;
 const appPage=versioned('./index.html');
 const files=[
+  './picture-icons/lion.webp',
+  './picture-icons/panda.webp',
+  './picture-icons/plane.webp',
+  './picture-icons/pudding.webp',
+  './picture-icons/firetruck.webp',
+
   './asobi-stamps/art-cupcake.webp',
   './asobi-stamps/art-excavator.webp',
   './asobi-stamps/art-ice.webp',
@@ -17,7 +23,7 @@ const files=[
   './asobi-stamps/shape-crown.webp',
   './asobi-stamps/shape-hearts.webp',
   './asobi-stamps/shape-stars.webp',
-'./picture-icons/cake.webp','./picture-icons/donut.webp','./picture-icons/pansy.webp','./picture-icons/parfait.webp','./picture-icons/penguin.webp','./picture-icons/rose.webp','./picture-icons/sunflower.webp','./stamp.woff','./picture-icons/candy.webp',appPage,versioned('./style.css'),versioned('./domain.js'),versioned('./app.js'),'./manifest.webmanifest','./icons/sticker-card-192.png','./icons/sticker-card-512.png','./icons/sticker-card-maskable-512.png','./icons/sticker-card-apple-180.png',
+'./picture-icons/cake.webp','./picture-icons/donut.webp','./picture-icons/pansy.webp','./picture-icons/parfait.webp','./picture-icons/penguin.webp','./picture-icons/rose.webp','./picture-icons/sunflower.webp','./stamp.woff','./picture-icons/candy.webp',appPage,versioned('./style.css'),versioned('./domain.js'),versioned('./app.js'),'./manifest.webmanifest','./icons/stamp-card-192.png','./icons/stamp-card-512.png','./icons/stamp-card-maskable-512.png','./icons/stamp-card-apple-180.png',
   './asobi-stamps/shape-heart.svg',
   './asobi-stamps/shape-star.svg',
   './asobi-stamps/shape-flower.svg',

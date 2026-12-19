@@ -90,7 +90,7 @@
     p.stamp=stamp;
   }
   const designs=['animals','cars','sweets','flowers'];
-  const patterns=['check','dots','stripes'];
+  const patterns=['check','dots','stripes','stars'];
   const cleanConfig = c => ({ pattern:patterns.includes(c.pattern)?c.pattern:'dots', design:designs.includes(c.design)?c.design:'animals', praise:c.praise!==false, name: c.name.trim()?c.name:'', sit: c.sit, poo: c.poo, goal: c.goal, goldGoal: c.goldGoal, stamp: c.stamp, ...(c.color===undefined?{}:{color:c.color}), rewardEnabled: c.rewardEnabled!==false, goldRewardEnabled: c.goldRewardEnabled!==false, reward: { type: c.reward.type, name: c.reward.name }, goldReward: { type: c.goldReward.type, name: c.goldReward.name } });
   function saveProfile(state, id, data, newId = uid()) {
     validate(configOK(data,state), 'お名前やカードの設定をご確認ください。');
@@ -135,7 +135,8 @@
   function printFields(print){
     if(print===undefined)return {};
     validate(obj(print)&&num(print.seed,0,4294967295)&&(print.ink===undefined||colorOK(print.ink)));
-    return {print:{seed:print.seed,...(print.ink?{ink:print.ink}:{})}};
+    validate(print.phrase===undefined||num(print.phrase,0,29));
+    return {print:{seed:print.seed,...(print.phrase===undefined?{}:{phrase:print.phrase}),...(print.ink?{ink:print.ink}:{})}};
   }
   function record(state, profileId, kind, diaper, { id=uid(), at=new Date().toISOString(), couponId=uid, stamp, print, priorPoints }={}) {
     const p = fetchProfile(state, profileId);
