@@ -8,7 +8,9 @@ window.CardReview=(()=>{
   if(!ok)throw Error('設定、画像、以前の記録などにも違いがあります。自動でまとめられません。両方のバックアップを残してください。');
  }
  function replay(s,e){
-  return D.record(s,e.profile,e.kind,e.diaper,{id:e.id,at:e.at,stamp:e.stamp,print:e.print,priorPoints:{normal:e.normal,gold:e.gold}});
+  const result=D.record(s,e.profile,e.kind,e.diaper,{id:e.id,at:e.at,stamp:e.stamp,print:e.print,priorPoints:{normal:e.normal,gold:e.gold}});
+  if(e.decor)result.event.decor=structuredClone(e.decor);
+  return result;
  }
  function compare(a,b){
   const settings=({profiles})=>profiles.map(({cards,...rest})=>rest);

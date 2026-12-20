@@ -137,14 +137,14 @@
     const title=(isGold?'うんちの とくべつカード':'スタンプカード')+' <small>'+(c.completed+1)+'まいめ</small>';
     const heading='<div class="compact-title"><span>'+left+'</span><h2>'+title+'</h2><span>'+right+'</span></div>';
     const rewardHTML=reward?'<div class="compact-reward">'+(isGold?'✦':icon(1))+'<strong>'+esc(reward.name)+'</strong>'+(isGold?'✦':icon(2))+'</div>':paused?'<center>おやすみちゅう</center>':'';
-    const links=D.stampEvents(state,p.id,pile);
+    const links=D.markSlots(state,p.id,pile);
     const pending=pendingStamp?.profile===p.id && pendingStamp.pile===pile && pendingStamp.position===c.marks.length?pendingStamp:null;
     const prompt=pending?'<div class="stamp-ready"><span class="visually-hidden" id="stamp-instruction">ここを おしてね！</span>'+act('cancel-stamp','やめる','mini-button')+'</div>':'';
     const emptyMark=i=>i===c.marks.length && pending
       ? '<li class="mark next stamp-target"><button type="button" data-act="place-stamp" data-id="'+pile+'" aria-label="'+(i+1)+'ばんに スタンプを おす" aria-describedby="stamp-instruction"><span class="stamp-place-label" aria-hidden="true">ここ</span></button></li>'
       : '<li class="mark empty'+(i===c.marks.length?' next':'')+'">'+(pendingStamp||paused?'<span>'+(i+1)+'</span>':'<button type="button" data-act="stamp" aria-label="'+(i+1)+'ばんから きろくを えらぶ">'+(i===c.marks.length?'<span class="stamp-place-label">おす</span>':i+1)+'</button>')+'</li>';
     const marks=Array.from({length:c.goal},(_,i)=>i<c.marks.length
-      ? '<li class="mark filled">'+(links[i]?'<button type="button" class="stamp-detail" data-act="stamp-detail" data-id="'+esc(links[i])+'" aria-label="'+(i+1)+'ばんの スタンプの きろく"'+(pendingStamp?' disabled':'')+'>'+stampIcon(c.marks[i])+'</button>':stampIcon(c.marks[i]))+'</li>'
+      ? '<li class="mark filled">'+(links[i].id?'<button type="button" class="stamp-detail" data-act="stamp-detail" data-pile="'+pile+'" data-index="'+i+'" data-id="'+esc(links[i].id)+'" aria-label="'+(i+1)+'ばんの スタンプの きろく"'+(pendingStamp?' disabled':'')+'>'+stampIcon(links[i].stamp)+'</button>':stampIcon(links[i].stamp))+'</li>'
       : emptyMark(i)).join('');
     return '<section class="stamp-card'+(isGold?' gold-card':'')+'" '+(isGold?'':'data-pattern="'+esc(p.pattern||'dots')+'"')+'>'+heading+prompt+'<ol class="stamp-grid" aria-label="'+c.goal+'こちゅう '+c.marks.length+'こ">'+marks+'</ol>'+rewardHTML+'</section>';
   }
@@ -179,13 +179,10 @@
       content.innerHTML=profileArea+heading+tabs+(D.completedCards(state,p.id).length?act('album','できた カードを みる','button secondary full album-open','0'):'')+'<section class="stats"  aria-label="いままでの きろく"><div><span>'+picture('toilet.svg')+' トイレで でた</span><strong>'+success+'</strong> かい</div></section><section class="panel"><h2>できたことの きろく</h2>'+(events.length?'<ul class="event-list">'+events.slice(0,historyLimit).map((e)=>'<li>'+eventIcon(e.kind)+'<span class="event-copy"><strong>'+D.labels[e.kind]+'</strong><small>'+shortDate(e.at)+'　'+(e.normal?e.normal+'こ':'')+(e.gold?(e.normal?' ＋ ':'')+'うんちカード '+e.gold+'こ':'')+'</small></span>'+act('fix','なおす','mini-button',e.id)+'</li>').join('')+'</ul>'+(events.length>historyLimit?act('more-history','もっと みる','button secondary full'):''):'<p class="muted">まだ きろくは ありません。</p>')+'</section>';
     } else {
       content.innerHTML=profileArea+heading+tabs+stampGrid(p,'normal')+((p.poo==='gold' || p.cards.gold.marks.length || p.cards.gold.completed)?stampGrid(p,'gold'):'');
-      const needed=new Set([...content.querySelectorAll('.stamp-detail')].map(b=>b.dataset.id));
-      const prints=new Map();
-      for(let i=state.events.length-1;i>=0&&needed.size;i--){
-        const e=state.events[i];
-        if(e.profile===p.id&&needed.delete(e.id))prints.set(e.id,e.print);
-      }
-      content.querySelectorAll('.stamp-grid').forEach(grid=>grid.querySelectorAll('.filled .stamp-art').forEach((art,i)=>inkPrint(art,i,prints.get(art.parentElement.dataset.id))));
+      content.querySelectorAll('.stamp-grid').forEach(grid=>{
+        const slots=D.markSlots(state,p.id,grid.closest('.gold-card')?'gold':'normal');
+        grid.querySelectorAll('.filled .stamp-art').forEach((art,i)=>inkPrint(art,i,slots[i].print));
+      });
     }
     content.insertAdjacentHTML('beforeend',storage);
     fitNames();
@@ -259,7 +256,7 @@
     const covers=cards.slice(start,start+albumSize).map(({e,pile,c},i)=>{
       const gold=pile==='gold',paper=e.paper||p;
       const label=(gold?'とくべつ':'つうじょう')+'　'+(c.completed+1)+'まいめ';
-      return act('album-detail','<span class="cover-paper archive'+(gold?' cover-gold':'')+'" data-pattern="'+esc(paper.pattern||'dots')+'" data-theme="'+cardColor(paper.color)+'"><strong>'+label+'</strong><span class="cover-seal">'+stampIcon(e.stamp)+'</span><small>'+c.goal+'こ　かんせい</small></span><time>'+dateLabel(e.at)+'</time>','album-thumb',String(start+i));
+      return act('album-detail','<span class="cover-paper archive'+(gold?' cover-gold':'')+'" data-pattern="'+esc(paper.pattern||'dots')+'" data-theme="'+cardColor(paper.color)+'"><strong>'+label+'</strong><span class="cover-seal">'+stampIcon(e.decor?.[c.goal-c.marks.length-1]?.stamp||e.stamp)+'</span><small>'+c.goal+'こ　かんせい</small></span><time>'+dateLabel(e.at)+'</time>','album-thumb',String(start+i));
     }).join('');
     const nav=cards.length<=albumSize?'':'<div class="album-nav">'+(albumPage?act('album-page','← まえ','mini-button',String(albumPage-1)):'<span></span>')+'<span>'+(albumPage+1)+' / '+Math.ceil(cards.length/albumSize)+'</span>'+(start+albumSize<cards.length?act('album-page','つぎ →','mini-button',String(albumPage+1)):'<span></span>')+'</div>';
     modal('covers','できた カード','<p class="album-owner">'+esc(profileLabel(p))+'　'+cards.length+'まい</p><div class="album-filter" role="group" aria-label="しゅるい">'+filters+'</div>'+(covers?'<div class="album-covers">'+covers+'</div>':'<p class="muted">この カードは まだ ないよ。</p>')+nav+act('close','とじる','button secondary full'));
@@ -277,7 +274,7 @@
     button.disabled=true;button.textContent='がぞうを つくっています…';
     const paper=e.paper||p;
     const cards=[...card.querySelectorAll('.mark')];
-    const marks=[...c.marks,...Array(c.goal-c.marks.length).fill(e.stamp)];
+    const marks=D.markSlots(state,p.id,pile,e).map(a=>a.stamp);
     const theme=getComputedStyle(card);
     const dark=gold?'#724100':theme.getPropertyValue('--purple').trim();
     const ink=gold?'#c2871d':theme.getPropertyValue('--stamp-ink').trim();
@@ -385,16 +382,8 @@
     const cards=albumCards(p);
     if(!cards[index])return;
     const {e,pile,c}=cards[index];
-    const marks=[...c.marks,...Array(c.goal-c.marks.length).fill(e.stamp)];
-    const links=Array(c.goal).fill(null);
-    let end=c.marks.length;
-    links.fill(e,end);
-    for(let i=state.events.indexOf(e)-1;i>=0&&end;i--){
-      const prior=state.events[i];
-      if(prior.profile!==p.id)continue;
-      const start=Math.max(0,end-prior[pile]);
-      links.fill(prior,start,end);end=start;
-    }
+    const marks=D.markSlots(state,p.id,pile,e).map(a=>a.stamp);
+    const links=D.markSlots(state,p.id,pile,e);
     const grid=marks.map(m=>'<li class="mark filled">'+(m?stampIcon(m):'？')+'</li>').join('');
     const paper=e.paper||p;
     const gold=pile==='gold';
@@ -982,7 +971,28 @@ function trimmedStamp(image){
     },
     open:modal,button:act,backup:saveBackup,notice:showToast
   });
-  function action(a,id) {
+  let selectedMark;
+  function markMenu(){
+    const {slots,index}=selectedMark;
+    const e=state.events.find(x=>x.id===slots[index].id);
+    if(!e)return;
+    modal('stamp-detail','スタンプの きろく','<p class="use-title">'+eventIcon(e.kind)+esc(D.labels[e.kind])+'</p><p>'+esc(fullDate.format(new Date(e.at)))+'</p>'+
+      act('edit-mark','スタンプを かえる','button primary full')+
+      (slots.filter(x=>x.id).length>1?act('swap-mark','ばしょを いれかえる','button secondary full'):'')+
+      act('close','とじる','text-button'));
+  }
+  function swapMenu(){
+    const {slots,index}=selectedMark;
+    modal('swap-mark','どれと いれかえる？','<div class="art-grid swap-grid">'+slots.map((x,i)=>
+      '<button type="button" data-act="swap-to" data-id="'+i+'" aria-label="'+(i+1)+'ばん"'+(i===index||!x.id?' disabled':'')+'>'+stampIcon(x.stamp)+'</button>').join('')+'</div>'+act('mark-back','もどる','button secondary full'));
+    dialogContent.querySelectorAll('.swap-grid button').forEach((b,i)=>inkPrint(b.firstElementChild,i,slots[i].print));
+  }
+  function updateMark(change){
+    changed(s=>D.editMark(s,selectedMark,change),()=>{
+      close();showToast(typeof change==='number'?'いれかえたよ！':'かえたよ！');
+    });
+  }
+  function action(a,id,node) {
     if (working || !ready) return;
     const p=profile();
     if(a.startsWith('sync-')){
@@ -1009,10 +1019,11 @@ function trimmedStamp(image){
         if(!previews.has(id))break;
         const print={...previews.get(id)};
         if(shapes.includes(id))print.ink=panel.dataset.ink;
-        prepareStamp(p.id,panel.dataset.kind,id,print);
+        if(panel.dataset.kind==='restyle')updateMark({stamp:id,print});
+        else prepareStamp(p.id,panel.dataset.kind,id,print);
         break;
       }
-      case 'change-kind': if(mode==='choose'&&p)recordPanel(p.id);break;
+      case 'change-kind': if(mode==='choose'&&p){if(dialogContent.querySelector('#pick-once').dataset.kind==='restyle')markMenu();else recordPanel(p.id);}break;
       case 'custom': if(mode==='parent'||mode==='remove-art')customPanel();break;
       case 'custom-back': if(mode==='custom')parentPanel();break;
       case 'remove-art': {
@@ -1078,10 +1089,17 @@ function trimmedStamp(image){
       case 'album-save': if(p&&mode==='album')saveCard(p,Number(id));break;
       case 'more-history': if(view==='history'){historyLimit+=40;render();}break;
       case 'stamp-detail': {
-        const e=p&&state.events.find(x=>x.profile===p.id&&x.id===id);
-        if(e&&!pendingStamp)modal('stamp-detail','スタンプの きろく','<p class="use-title">'+eventIcon(e.kind)+esc(D.labels[e.kind])+'</p><p><time datetime="'+esc(e.at)+'">'+esc(fullDate.format(new Date(e.at)))+'</time></p>');
-        break;
+        if(!p||pendingStamp||!node)break;
+        const pile=node.dataset.pile,index=Number(node.dataset.index);
+        const slots=D.markSlots(state,p.id,pile);
+        if(slots[index]?.id!==id)break;
+        selectedMark={profile:p.id,pile,index,completed:p.cards[pile].completed,slots};
+        markMenu();break;
       }
+      case 'edit-mark': if(mode==='stamp-detail')chooseStamp(p.id,'restyle');break;
+      case 'swap-mark': if(mode==='stamp-detail')swapMenu();break;
+      case 'swap-to': if(mode==='swap-mark')updateMark(Number(id));break;
+      case 'mark-back': if(mode==='swap-mark')markMenu();break;
       case 'fix': if(p) ask(()=>{const e=state.events.find(x=>x.profile===p.id&&x.id===id);if(e)recordPanel(p.id,e);else{close();showToast('記録が見つかりません。',true);}});break;
       case 'clear-start': if(cloud.active()){showToast('先に同期設定を解除してください。',true);break;}if(mode==='device')modal('clear-device','この端末のデータを消しますか？','<p>すべてのお子さんのカード、記録、ごほうび券、追加した絵柄、端末設定を削除します。プリセットやアプリは残ります。</p><p><strong>元に戻せません。</strong> 残す場合は、先にバックアップを保存してください。</p>'+act('backup','バックアップを保存','button secondary full')+act('clear-cancel','キャンセル','button secondary full')+act('clear-confirm','削除する（元に戻せません）','button primary full'));break;
       case 'clear-cancel': if(mode==='clear-device')devicePanel();break;
@@ -1128,7 +1146,7 @@ function trimmedStamp(image){
   document.addEventListener('click',e=>{
     const node=e.target.closest('[data-act]');
     if (!node || node.disabled) return;
-    action(node.dataset.act,node.dataset.id);
+    action(node.dataset.act,node.dataset.id,node);
   });
   document.addEventListener('keydown',e=>{
     if (mode!=='gate' || !gate || working) return;

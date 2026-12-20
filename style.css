@@ -577,3 +577,4 @@ a.album-download{display:flex;align-items:center;justify-content:center;width:10
 .archive .card-heading,.archive .card-title{text-wrap:balance}
 .archive-number{display:inline-block;white-space:nowrap;font-size:.79em}
 .stamp-card.archive h3{font-size:clamp(.88rem,4vw,1.18rem);text-wrap:balance}
+.swap-grid button:disabled{opacity:1;outline:3px solid var(--accent);outline-offset:-3px;background:var(--purple-pale)}

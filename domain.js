@@ -187,6 +187,50 @@
     state.coupons = state.coupons.filter(x=>!e.issued.includes(x.id));
     return e;
   }
+  // Index overrides by the offset within an award, even across a card boundary.
+  function markSlots(state,profileId,pile,finish=null){
+    const card=finish?finish.before[pile]:fetchProfile(state,profileId).cards[pile];
+    const marks=card.marks.slice();
+    if(finish)while(marks.length<card.goal)marks.push(finish.stamp);
+    const slots=marks.map(stamp=>({stamp}));
+    let end=marks.length;
+    for(let i=finish?state.events.indexOf(finish):state.events.length-1;i>=0&&end;i--){
+      const e=state.events[i];
+      if(e.profile!==profileId)continue;
+      const count=e===finish?card.goal-card.marks.length:e[pile];
+      for(let offset=count-1;offset>=0&&end;offset--){
+        const index=--end,override=e.decor?.[offset];
+        slots[index]={id:e.id,offset,stamp:override?.stamp??marks[index],print:override?.print??e.print};
+      }
+    }
+    return slots;
+  }
+  function editMark(state,selection,change){
+    const {profile,pile,index,completed,slots}=selection;
+    const current=markSlots(state,profile,pile);
+    validate(state.active===profile&&fetchProfile(state,profile).cards[pile].completed===completed&&
+      JSON.stringify(current)===JSON.stringify(slots),'カードが変わりました。もう一度選んでください。');
+    function save(at,art){
+      const slot=current[at],event=state.events.find(e=>e.id===slot?.id&&e.profile===profile);
+      validate(event&&stampOK(art.stamp,state));
+      let print=art.print;
+      if(!print){
+        let seed=art.index+1;
+        for(const ch of art.id)seed=(Math.imul(seed,31)+ch.charCodeAt(0))>>>0;
+        print={seed};
+      }
+      event.decor??={};
+      event.decor[slot.offset]={stamp:art.stamp,...printFields(print)};
+    }
+    if(Number.isInteger(change)){
+      validate(change!==index&&current[change]?.id&&current[index]?.id);
+      save(index,{...current[change],index:change});
+      save(change,{...current[index],index});
+    }else{
+      validate(change.print&&stampOK(change.stamp,state)&&!state.stamps.some(t=>t.id===change.stamp&&t.archived));
+      save(index,change);
+    }
+  }
   function stampEvents(state, profileId, pile) {
     const p=fetchProfile(state,profileId);
     const ids=new Array(p.cards[pile].marks.length);
@@ -209,7 +253,9 @@
     validate(pointsNow.normal+pointsNow.gold>0,'この種類は現在の設定では記録できません。');
     if(at===events.length-1){
       undo(state,profileId,eventId);
-      return record(state,profileId,kind,diaper,{id:old.id,at:old.at,stamp:stamp??old.stamp,print:old.print,priorPoints:old.kind===kind?{normal:old.normal,gold:old.gold}:undefined});
+      const result=record(state,profileId,kind,diaper,{id:old.id,at:old.at,stamp:stamp??old.stamp,print:old.print,priorPoints:old.kind===kind?{normal:old.normal,gold:old.gold}:undefined});
+      if(old.decor&&stamp===undefined)result.event.decor=old.decor;
+      return result;
     }
     validate(!state.coupons.some(c=>c.source===eventId&&c.usedAt),'この記録で発行した券は使用済みのため、種類は変更できません。');
     const message='過去のカードの達成や券に影響するため、種類は変更できません。';
@@ -305,7 +351,7 @@
     validate(stamp,'このスタンプは登録されていません。');
     for(const p of state.profiles)if(p.stamp===id)p.stamp=defaults().stamp;
     const marked=cards=>cards.normal.marks.includes(id)||cards.gold.marks.includes(id);
-    if(state.profiles.some(p=>marked(p.cards))||state.events.some(e=>e.stamp===id||marked(e.before)))stamp.archived=true;
+    if(state.profiles.some(p=>marked(p.cards))||state.events.some(e=>e.stamp===id||Object.values(e.decor||{}).some(a=>a.stamp===id)||marked(e.before)))stamp.archived=true;
     else state.stamps=state.stamps.filter(t=>t.id!==id);
   }
   function addStamps(state, list) {
@@ -345,7 +391,15 @@
       validate(num(e.normal,0,3) && num(e.gold,0,1) && e.normal+e.gold>0 && Array.isArray(e.issued) && e.issued.length <= 2 && e.issued.every(idOK) && new Set(e.issued).size===e.issued.length);
       validate(e.stamp===undefined || stampOK(e.stamp,out));
       if(e.paper!==undefined)validate(obj(e.paper)&&colorOK(e.paper.color)&&designs.includes(e.paper.design)&&patterns.includes(e.paper.pattern)&&typeof e.paper.praise==='boolean'&&(e.paper.reward===null||rewardOK(e.paper.reward)));
-      eventIds.add(e.id); out.events.push({id:e.id,profile:e.profile,at:e.at,kind:e.kind,diaper:e.diaper,normal:e.normal,gold:e.gold,...(e.stamp===undefined?{}:{stamp:e.stamp}),...printFields(e.print),...(e.paper?{paper:e.paper}:{}),before:cleanCards(e.before),issued:e.issued.slice()});
+      const decor={};
+      if(e.decor!==undefined){
+        validate(obj(e.decor));
+        for(const [key,a] of Object.entries(e.decor)){
+          validate(/^[012]$/.test(key)&&obj(a)&&stampOK(a.stamp,out)&&a.print!==undefined);
+          decor[key]={stamp:a.stamp,...printFields(a.print)};
+        }
+      }
+      eventIds.add(e.id); out.events.push({id:e.id,profile:e.profile,at:e.at,kind:e.kind,diaper:e.diaper,normal:e.normal,gold:e.gold,...(e.stamp===undefined?{}:{stamp:e.stamp}),...printFields(e.print),...(e.decor?{decor}:{}),...(e.paper?{paper:e.paper}:{}),before:cleanCards(e.before),issued:e.issued.slice()});
     }
     const byEvent=new Map(out.events.map(e=>[e.id,e]));
     for (const t of s.coupons) {
@@ -366,5 +420,5 @@
     validate(obj(b) && b.type===schema && b.version===version && dateOK(b.exportedAt),'このアプリのバックアップJSONをえらんでください。');
     return {at:b.exportedAt,data:sanitizeState(b.data)};
   }
-  return { completedCards,stateData,defaults,cardColors,defaultColor,goalChoices,colorOK,fillLegacyCardColors,kinds,labels,rewardTypes,presets,max,fetchProfile,profileName,saveProfile,setStamp,rewardFor,points,record,undo,correct,lastEvent,stampEvents,couponsForProfile,redeem,math,removeStamp,addStamps,parseCardSource,encode,decode };
+  return { markSlots,editMark,completedCards,stateData,defaults,cardColors,defaultColor,goalChoices,colorOK,fillLegacyCardColors,kinds,labels,rewardTypes,presets,max,fetchProfile,profileName,saveProfile,setStamp,rewardFor,points,record,undo,correct,lastEvent,stampEvents,couponsForProfile,redeem,math,removeStamp,addStamps,parseCardSource,encode,decode };
 });
