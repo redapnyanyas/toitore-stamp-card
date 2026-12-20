@@ -131,6 +131,7 @@ service cloud.firestore {
  }
  const inviteRef=()=>F.doc(fire,'stampOwners',target(),'access','invitation');
  const tokenOK=t=>typeof t==='string'&&/^[a-f0-9-]{36}$/.test(t);
+ const inLine=/\bLine\/\d/i.test(navigator.userAgent||'');
  let offer;
  function parseLink(raw){
    const url=new URL(raw,location.href);
@@ -140,6 +141,23 @@ service cloud.firestore {
    if(!settings.familyOwner||!tokenOK(data.code))throw Error('招待リンクが無効です。');
    return {...settings,code:data.code};
  }
+ // LINE reads the query string before navigation. Keep the invitation itself
+ // in the fragment so it is never sent to the web server.
+ function joinURL(invitation){
+   const url=new URL('.',location.href);
+   url.searchParams.set('openExternalBrowser','1');
+   url.hash='join='+btoa(JSON.stringify(invitation)).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
+   return url.href;
+ }
+ function browserGuide(next){
+   offer=next;
+   open('sync','家族からの招待','<div class="sync-box"><p>LINE内では Google ログインが途中で止まることがあります。</p>'+
+     button('sync-copy-join','招待リンクをコピー','button primary full')+'<p id="join-feedback" role="status"></p>'+
+     '<p>① Safari か Chrome のアドレス欄に貼り付けて開きます。</p>'+
+     '<p>② 「招待を受け取る」を押し、自分の Google アカウントでログインします。</p>'+
+     '<p>③ 「参加を申請する」を押します。</p>'+
+     '<details><summary>ホーム画面のアプリで使う場合</summary><p>コピーしたリンクをアプリの「複数端末で同期」に貼り、「設定を読み込む」を押します。ログイン後に参加を申請してください。</p></details></div>');
+ }
  function receive(){
    if(!location.hash.startsWith('#join='))return;
    try{
@@ -148,14 +166,14 @@ service cloud.firestore {
        notice('設定済みの端末です。連携先は変更していません。');return;
      }
      if(cfg?.code===next.code&&cfg.sent){panel();return;}
+     if(inLine){browserGuide(next);return;}
      offer=next;
      open('sync','家族からの招待','<div class="sync-box"><p>接続先　'+next.projectId+'</p><p>家族から直接届いた招待だけを開いてください。参加申請すると Google のメールアドレスと家族IDが相手に届きます。記録の同期は承認後に開始します。</p>'+button('sync-accept','招待を受け取る','button primary full')+'</div>');
    }catch{notice('招待リンクが不完全です。もう一度開いてください。');}
    finally{window.history.replaceState(null,'',location.pathname+location.search);}
  }
  function inviteURL(code){
-   const raw=JSON.stringify({...config(JSON.stringify(cfg)),familyOwner:uid(),code});
-   return new URL('.',location.href).href+'#join='+btoa(raw).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
+   return joinURL({...config(JSON.stringify(cfg)),familyOwner:uid(),code});
  }
  function showInvite(data){
    const box=document.querySelector('#invitation');
@@ -206,6 +224,7 @@ service cloud.firestore {
    }
  }
  function panel(){
+   if(inLine&&!link&&cfg?.code&&!cfg.sent){browserGuide(offer||cfg);return;}
    const btn=(a,t)=>button('sync-'+a,t,'button secondary full');
    const logged=!wrongDevice()&&uid()&&(!link||link.uid===uid());
    const help=!cfg||cfg.code?'': '<p>本人の別端末、または許可した複数の家族と共有できます。同期すると記録・設定・画像をそのプロジェクトに送信します。端末の保護者チェック設定は共有しません。</p>';
@@ -433,7 +452,20 @@ service cloud.firestore {
    try{
      if(a==='open'){panel();return;}
      if(a==='review'){await review();return;}
-     if(a==='accept'&&offer&&!link){
+     if(a==='copy-join'&&inLine&&offer&&!link){
+       const feedback=document.querySelector('#join-feedback');
+       if(!feedback)return;
+       try{
+         const next={...config(JSON.stringify(offer)),code:offer.code};
+         if(!validId(next.familyOwner)||!tokenOK(next.code))throw Error();
+         await navigator.clipboard.writeText(joinURL(next));
+         feedback.textContent='コピーしました。';
+       }catch{
+         feedback.textContent='コピーできませんでした。LINEのトークで元の招待リンクを長押ししてコピーしてください。';
+       }
+       return;
+     }
+     if(a==='accept'&&offer&&!link&&!inLine){
        cfg=offer;offer=null;persist();panel();await init();if(document.querySelector('dialog[open] .sync-box'))panel();return;
      }
      if(['issue','inbox','approve','cancel-link'].includes(a)){
@@ -516,6 +548,7 @@ service cloud.firestore {
        try{
          if(!raw)throw Error('入力欄に設定または招待リンクを貼り付けてください。');
          const next=raw.includes('#join=')?parseLink(raw):config(raw);
+         if(inLine&&next.code){browserGuide(next);return;}
          cfg=next;
          await init();
          try{persist();}catch(err){cfg=null;connected=false;loading=null;auth=null;throw err;}
@@ -535,9 +568,19 @@ service cloud.firestore {
      if(a==='prepare')return;
      if(!auth){await init();panel();return;}
      if(a==='login'){
+       if(inLine){
+         report('LINE内ではログインできない場合があります。Safari か Chrome で開いてください。');return;
+       }
        const provider=new A.GoogleAuthProvider();
        if(cfg.deviceUid)provider.setCustomParameters({prompt:'select_account'});
-       await A.signInWithPopup(auth,provider);
+       try{await A.signInWithPopup(auth,provider);}
+       catch(e){
+         if(['auth/popup-blocked','auth/popup-closed-by-user','auth/web-storage-unsupported','auth/operation-not-supported-in-this-environment'].includes(e.code)||/missing initial state/i.test(e.message||'')){
+           report('Google ログイン未完了。'+(cfg.code&&!cfg.sent?'元の招待リンク':'アプリ')+'を Safari か Chrome の通常タブで開き、ログインをやり直してください。');
+           return;
+         }
+         throw e;
+       }
        if(link&&link.uid!==uid())throw Error('元のアカウントでログインしてください。');
        report(cfg.deviceUid?(wrongDevice()?'アカウントを選び直してください。':'自分用設定を読み込みました。'):guest()?(cfg.code?'家族の参加画面を確認してください。':'家族IDをオーナーに送ってください。'):'ログインしました。ルールを公開してください。');if(document.querySelector('dialog[open] .sync-box'))panel();return;
      }
