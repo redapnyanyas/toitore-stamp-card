@@ -1,0 +1,8 @@
+.compare-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.compare-side,.review-summary{padding:10px;background:var(--bg);border:1px solid var(--line);border-radius:16px;font-size:.91rem;overflow-wrap:anywhere;line-height:1.5}
+.compare-side:nth-child(2){background:#ecf8ff;border-color:#abd4ed}
+.compare-side p,.review-summary p{margin:.35em 0}
+.review-summary{max-height:40dvh;overflow:auto}
+.review-warning{color:#a2202f;font-weight:700}
+#card-review .button{white-space:normal;height:auto;min-height:48px;margin-top:9px;overflow-wrap:anywhere}
+#card-review h3{margin:7px 0}

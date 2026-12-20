@@ -215,7 +215,7 @@ service cloud.firestore {
      link?'<details><summary>家族共有の管理（複数人）</summary><p>招待を使う前に、下の「Firestore のルール」を一度更新してください。リンクは24時間・1人用です。1人ずつ承認してから次の人を招待してください。</p>'+btn('issue','招待リンクを作る')+btn('inbox','参加申請を確認')+'<div id="invitation"></div><details><summary>手動で家族IDを登録</summary>'+btn('invite','家族用設定をコピー')+'<label>呼び名（任意）<input id="member-name" maxlength="32" placeholder="例　パパ" style="width:100%;font-size:16px"></label>'+
      '<label>相手の家族ID<input id="member-input" autocomplete="off" autocapitalize="none" spellcheck="false" style="width:100%;font-size:16px"></label>'+btn('grant','家族を追加・名前を更新')+'</details>'+btn('check','登録中の家族を表示')+'<div id="family-list"></div><p>共有を解除しても相手の端末に保存された記録は残ります。</p></details>':'';
    const controls=logged?'<p id="fb-account"></p>'+devices+family+(guest()||cfg.deviceUid&&!link?'':'<details '+(!link?'open':'')+'><summary>Firestore のルール</summary><p>専用プロジェクトの Firestore → ルールを下記で置き換え、公開してください。ほかの用途と共用しないでください。</p><textarea readonly id="fb-rules"></textarea>'+btn('copy','ルールをコピー')+'</details>')+
-    (conflict?'<p>両方に記録があります。自動統合はしません。先にバックアップしてください。「クラウドの内容」でこの端末の記録が、「端末の内容」で共有中の記録が上書きされます。</p>'+btn('backup','端末のバックアップを保存')+btn('pull','クラウドの内容で端末を置き換える')+(guest()?'':btn('push','端末の内容でクラウドを置き換える')):
+    (conflict?'<p>両方の記録が変わりました。別々に押したスタンプを確認できます。</p>'+btn('review','記録を見比べてまとめる')+btn('start','今すぐ同期・最新の状態を確認')+'<p>置き換えるときは先にバックアップしてください。「クラウドの内容」でこの端末の記録が、「端末の内容」で共有中の記録が上書きされます。</p>'+btn('backup','端末のバックアップを保存')+btn('pull','クラウドの内容で端末を置き換える')+(guest()?'':btn('push','端末の内容でクラウドを置き換える')):
     guest()&&cfg.code&&!link&&cfg.sent!==uid()?'':btn('start',link?'今すぐ同期':'このアカウントで同期を開始')):(wrongDevice()?'<p>アカウントが違います。元の端末と同じ Google アカウントを選んでください。</p>':cfg?.deviceUid?'<p>元の端末と同じ Google アカウントでログインしてください。</p>':'')+btn('login',wrongDevice()?'Google アカウントを選び直す':'Google でログイン');
    open('sync','複数端末で同期','<div class="sync-box"><p class="sync-status" role="status"></p>'+help+(cfg?(connected?controls:btn('retry','接続を再試行'))+btn('off','連携設定を解除') :setup)+'<p>スタンプ帳は利用中に自動同期。カスタムスタンプも追加後すぐに自動同期します。解除後も両方のデータは残ります。</p></div>');
    const banner=document.querySelector('dialog[open] .sync-box .sync-status');
@@ -306,7 +306,7 @@ service cloud.firestore {
    }
    return D.decode(D.encode(data)).data;
  }
- async function upload(head,local){
+ async function upload(head,local,guard=()=>{}){
    const keys=Object.keys(local.body).filter(k=>local.hashes[k]!==head.parts[k]);
    const remove=Object.keys(head.parts).filter(k=>!(k in local.body));
    const next={version:crypto.randomUUID(),parts:local.hashes};
@@ -327,6 +327,7 @@ service cloud.firestore {
    await F.runTransaction(fire,async tx=>{
      const current=(await tx.get(doc('head'))).data();
      if((current?.version||'')!==head.version)throw Error('別端末の変更があります。');
+     guard();
      tx.set(doc('head'),next);
    });
    const old=[...keys,...remove].map(k=>head.refs?.[k]).filter(id=>/^p_[a-f0-9-]{36}$/.test(id));
@@ -382,9 +383,56 @@ service cloud.firestore {
      if(choice){remote=next;listen();if(document.querySelector('dialog[open] .sync-box'))panel();}
    }finally{busy=false;if(again){again=false;queue();}}
  }
+ async function review(){
+   if(busy||!conflict)return;
+   bind();
+   const head=conflict,source=read(),user=actor,home=owner;
+   const current=()=>conflict===head&&source===read()&&uid()===user&&target()===home&&!blocked();
+   busy=true;
+   try{
+     report('両方の記録を確認中…');
+     const data=D.decode(D.encode(source)).data;
+     const cloud=await download(head,await pack(data));
+     const plan=window.CardReview.compare(data,cloud);
+     // A removed or edited record from the last sync must not reappear as a new entry.
+     if(link){
+       const history=parts=>Object.fromEntries(Object.entries(parts).filter(([key])=>/^events\d+$/.test(key)));
+       if(!same(history((await pack(plan.base)).hashes),history(link.parts)))throw Error('以前の履歴にも変更があります。バックアップを確認してください。');
+     }
+     if(!current()||!document.querySelector('dialog[open] .sync-box'))return;
+     report('同期を一時停止。両方に変更があります。');
+     open('sync','記録を見比べる','<div id="card-review"></div>');
+     const root=document.querySelector('#card-review');
+     const guard=()=>{
+       if(!current()||!root.closest('dialog[open]'))throw Error('画面や記録が変わりました。もう一度確認してください。');
+     };
+     window.CardReview.present(root,plan,async combined=>{
+       if(busy)return;
+       busy=true;
+       try{
+         guard();
+         const packed=await pack(combined);
+         guard();
+         const next=await upload(head,packed,guard);
+         await replace(combined,source);
+         if(owner!==target()||actor!==uid())throw Error('アカウントが変わりました。');
+         link={uid:actor,owner,version:next.version,parts:next.parts};
+         delete cfg.code;delete cfg.sent;delete cfg.deviceUid;persist();conflict=null;
+         remote=next;listen();report('記録をまとめました。同期済み '+new Date().toLocaleString('ja-JP'));
+         if(root.closest('dialog[open]'))panel();
+       }catch(e){
+         report('同期を一時停止。もう一度確認してください。');
+         throw Error('記録が更新されたか、通信が中断されました。同期画面で最新の状態を確認してください。');
+       }finally{busy=false;if(again){again=false;queue()}}
+     },panel);
+   }catch(e){
+     report('同期を一時停止。'+(e.code?'接続を確認して、今すぐ同期を押してください。':e.message));
+   }finally{busy=false}
+ }
  async function action(a){
    try{
      if(a==='open'){panel();return;}
+     if(a==='review'){await review();return;}
      if(a==='accept'&&offer&&!link){
        cfg=offer;offer=null;persist();panel();await init();if(document.querySelector('dialog[open] .sync-box'))panel();return;
      }

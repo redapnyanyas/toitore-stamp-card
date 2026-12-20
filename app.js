@@ -158,7 +158,7 @@
     parentMenu.hidden=!p;
     const storage=act('storage','データの保存について','text-button storage-info')+(cloud.active()?'<p class="small sync-status">'+esc(cloud.status())+'</p>':'');
     if (!p) {
-      content.innerHTML='<section class="onboarding"><div class="start-art" aria-hidden="true"><span>✦</span><img src="./icons/stamp-card-192.png" alt="" width="150" height="150"><span>✧</span></div><p class="eyebrow">保護者の方へ</p><h1>トイレで「できた！」<br>スタンプを あつめよう</h1><p>お子さんのスタンプカードを作りましょう。<br>名前やごほうびは、あとからでも決められます。</p>'+act('first','カードを作る','button primary large')+act('install','ホーム画面への追加方法','text-button')+act('restore-start','バックアップを読み込む','text-button')+'<p class="start-note">同期を設定しなければ、この端末だけに保存します。</p>'+act('sync-open','複数端末で同期（上級者向け）','text-button')+storage+'</section>';
+      content.innerHTML='<section class="onboarding"><div class="start-art" aria-hidden="true"><span>✦</span><img src="./icons/stamp-card-192.png" alt="" width="150" height="150"><span>✧</span></div><p class="eyebrow">保護者の方へ</p><h1>トイレで「できた！」<br>スタンプを あつめよう</h1><p>お子さんのスタンプカードを作りましょう。<br>名前やごほうびは、あとからでも決められます。</p>'+act('first','カードを作る','button primary large')+act('install','ホーム画面への追加方法','text-button')+act('restore-start','バックアップを読み込む','text-button')+'<p class="start-note">同期を設定しなければ、この端末だけに保存します。</p>'+act('sync-open','複数端末で同期（上級者向け）','text-button')+storage+guideButton+'</section>';
       return;
     }
     const pills=state.profiles.map(s=>'<button class="profile-pill" type="button" data-act="pick-profile" data-id="'+esc(s.id)+'" aria-pressed="'+(p.id===s.id)+'"><span class="profile-dot" data-palette="'+cardColor(s.color)+'" aria-hidden="true"></span><span>'+esc(profileLabel(s))+'</span></button>').join('');
@@ -167,7 +167,7 @@
     if(!walletVisible&&view==='wallet')view='card';
     const tabs='<nav class="view-tabs" aria-label="カードとごほうび">'+tab('card','カード','<img class="picture-icon" src="./icons/stamp-card-192.png" alt="" aria-hidden="true" width="28" height="28">')+(walletVisible?tab('wallet','ごほうびけん',picture('ticket.svg')):'')+tab('history','きろく',picture('book.webp'))+'</nav>';
     const name=esc(profileLabel(p));
-    const heading='<h1 class="profile-title" tabindex="-1">'+name+(view==='wallet'?'の ごほうびけん':p.name.trim()?'の カード':'')+'</h1>';
+    const heading='<div class="title-line"><h1 class="profile-title" tabindex="-1">'+name+(view==='wallet'?'の ごほうびけん':p.name.trim()?'の カード':'')+'</h1>'+guideButton+'</div>';
     if (view==='wallet') {
       const list=D.couponsForProfile(state,p.id).reverse();
       const current=list.filter(x=>!x.usedAt), used=list.filter(x=>x.usedAt);
@@ -198,8 +198,191 @@
     });
   }
   window.addEventListener('resize',fitNames);
+  // Illustrations are isolated examples: no stamp, reward or account actions are dispatched.
+  function guide(pane,step=0){
+    const stampDemo='<span class="guide-row"><span>1</span><span class="guide-focus">おす</span><span>3</span></span>';
+    const row=entries=>'<span class="guide-row">'+entries.map((v,i)=>'<span'+(i===1?' class="guide-focus"':'')+'>'+v+'</span>').join('')+'</span>';
+    const badge=(file,label)=>'<span class="guide-badge">'+picture(file)+'<strong>'+label+'</strong></span>';
+    const topics={
+      card:['スタンプ',[
+        ['おす ところを タッチ','カードの「おす」を おしてね。',stampDemo],
+        ['できたことを えらぶ','おとなと いっしょに えらぼう。',row([picture('chair.webp'),picture('water.webp'),picture('poop.webp')])],
+        ['えを えらぶ','こんどは どれに する？',row([stampIcon('asobi_art_firetruck'),stampIcon('asobi_art_penguin'),stampIcon('asobi_art_ice')])],
+        ['ここに ぺったん！','「ここ」を おしたら、スタンプが つくよ。',row([stampIcon('asobi_art_firetruck'),'ここ','3'])]]],
+      wallet:['ごほうび',[
+        ['カードが いっぱい！','ごほうびが あるときは、けんが もらえるよ。',row([stampIcon('asobi_art_cake'),stampIcon('asobi_art_penguin'),stampIcon('asobi_art_ice')])],
+        ['けんを えらぶ','「ごほうびけん」を ひらこう。',badge('ticket.svg','ごほうびけん')],
+        ['おとなと いっしょに','「つかう」を もういちど おすと、けんが きれるよ。',badge('candy.webp','つかう')]]],
+      history:['アルバム',[
+        ['きろくを ひらく','ゴールしたら「できた カードを みる」を おそう。',badge('book.webp','きろく')],
+        ['カードを えらぶ','「つうじょう」と「とくべつ」で さがせるよ。',row([picture('rabbit.webp'),picture('poop.webp'),picture('train.webp')])],
+        ['えに して のこそう','おなまえと ひづけが はいるよ。ほぞんは おとなと いっしょに。',badge('gift.webp','がぞうを ほぞん')]]],
+      sync:['保護者向け',[
+        ['最初のカード','「カードを作る」でゴール数とごほうびを選びます。「うんち専用」を選ぶと金色のカードにも記録できます。',badge('settings.svg','カードの設定')],
+        ['この端末だけで使う','ログインは不要です。機種変更前には保護者メニューでバックアップを保存してください。',badge('book.webp','端末に保存')],
+        ['複数の端末で使う','初めて同期する方は「複数端末で同期」の「設定の入手方法」を開き、専用の Firebase を準備してください。',badge('settings.svg','複数端末で同期')],
+        ['自分の別端末を追加','元の端末で自分用設定をコピー。別端末に貼り付け、同じ Google アカウントで同期を開始します。',badge('settings.svg','自分用設定をコピー')],
+        ['家族を招待','「家族共有の管理」で作った招待リンクを家族に送ります。参加申請が来たら本人のアドレスを確認して承認します。',badge('settings.svg','参加申請を確認')],
+        ['両方で押したとき','同期が止まったら「記録を見比べてまとめる」を開きます。同じ回なら残す方を選び、別々の回なら両方を残します。券の使用状況も確認してください。',badge('settings.svg','記録を見比べる')]]]
+    };
+    if(!Object.hasOwn(topics,pane))return;
+    const [,pages]=topics[pane],entry=pages[step];
+    if(!entry)return;
+    const tabs=Object.entries(topics).map(([id,[label]])=>'<button type="button" data-act="guide-topic" data-id="'+id+'" aria-pressed="'+(pane===id)+'">'+label+'</button>').join('');
+    const nav=act('guide-prev','もどる','mini-button',pane)+'<span>'+(step+1)+' / '+pages.length+'</span>'+
+      (step+1<pages.length?act('guide-next','つぎへ','button primary',pane):act('close','とじる','button primary'));
+    modal('guide','つかいかた','<div class="guide-tabs">'+tabs+'</div><section class="guide-page" data-step="'+step+'"><div class="guide-picture" aria-hidden="true">'+entry[2]+'</div><h3>'+entry[0]+'</h3><p>'+entry[1]+'</p></section><div class="album-nav">'+nav+'</div>');
+    dialogContent.querySelector('[data-act=guide-prev]').disabled=step===0;
+  }
+  const guideButton='<button class="guide-open" type="button" data-act="help" aria-label="つかいかた"><span aria-hidden="true">？</span></button>';
+  function imageRequestUI(){
+    return '<details class="form-detail"><summary>AIでスタンプの画像を作る</summary><div class="detail-body stamp-request"><label>作りたいもの<input id="art-subject" type="text" maxlength="100" placeholder="例　あかい くるま"></label><label>画風<select id="art-look"><option value="auto">おまかせ（スタンプ向け）</option><option value="storybook">絵本風</option><option value="nature">図鑑風</option><option value="photo">写真風</option><option value="ink">単色のはんこ風</option></select></label><textarea readonly id="art-request" aria-label="画像生成の依頼文"></textarea>'+act('copy-art-prompt','画像の依頼文をコピー','button secondary full')+'<p id="art-copy-status" role="status">ChatGPTなどに貼り付け、できた画像を保存します。「写真・画像から追加」で取り込めます。</p></div></details>';
+  }
+  function fillArtRequest(){
+    const field=dialogContent.querySelector('#art-subject');
+    if(!field)return;
+    const look=dialogContent.querySelector('#art-look').value;
+    const styles={auto:'温かい濃茶の輪郭と鮮やかな色の、幼児向けの小さなごほうびスタンプ。陰影は控えめに。',storybook:'温かみのある絵本風。太めの輪郭と明るい色を使う。',nature:'幼児図鑑のように、実物の特徴を分かりやすく描く。',photo:'実物の色と立体感が伝わる、明るい商品写真風。',ink:'赤一色のはんこ風。太い線で、白い部分は透明に。'};
+    dialogContent.querySelector('#art-request').value='「'+(field.value.trim()||'ここに題材を入力')+'」のスタンプ用画像を1枚作ってください。'+styles[look]+' 正方形の透明背景PNG。中央に主役を1つだけ大きく配置し、四辺に約6％の余白。小さく表示しても区別できる形。文字、枠、台紙、背景の模様、影は入れないでください。';
+  }
+  // Album filters are presentation state, never part of the saved family record.
+  let albumKind='all', albumPage=0, previewURL;
+  const albumSize=10;
+  const dateLabel=at=>new Date(at).toLocaleDateString('ja-JP',{year:'numeric',month:'numeric',day:'numeric'});
+  const albumCards=p=>D.completedCards(state,p.id).filter(x=>albumKind==='all'||x.pile===albumKind).sort((a,b)=>b.e.at.localeCompare(a.e.at));
+  function showCovers(p,page=0){
+    const cards=albumCards(p);
+    albumPage=Math.max(0,Math.min(Math.ceil(cards.length/albumSize)-1,page));
+    const choices=[['all','すべて'],['normal','つうじょう'],['gold','とくべつ']];
+    const filters=choices.map(([k,text])=>'<button type="button" data-act="album-filter" data-id="'+k+'" aria-pressed="'+(albumKind===k)+'">'+text+'</button>').join('');
+    const start=albumPage*albumSize;
+    const covers=cards.slice(start,start+albumSize).map(({e,pile,c},i)=>{
+      const gold=pile==='gold',paper=e.paper||p;
+      const label=(gold?'とくべつ':'つうじょう')+'　'+(c.completed+1)+'まいめ';
+      return act('album-detail','<span class="cover-paper archive'+(gold?' cover-gold':'')+'" data-pattern="'+esc(paper.pattern||'dots')+'" data-theme="'+cardColor(paper.color)+'"><strong>'+label+'</strong><span class="cover-seal">'+stampIcon(e.stamp)+'</span><small>'+c.goal+'こ　かんせい</small></span><time>'+dateLabel(e.at)+'</time>','album-thumb',String(start+i));
+    }).join('');
+    const nav=cards.length<=albumSize?'':'<div class="album-nav">'+(albumPage?act('album-page','← まえ','mini-button',String(albumPage-1)):'<span></span>')+'<span>'+(albumPage+1)+' / '+Math.ceil(cards.length/albumSize)+'</span>'+(start+albumSize<cards.length?act('album-page','つぎ →','mini-button',String(albumPage+1)):'<span></span>')+'</div>';
+    modal('covers','できた カード','<p class="album-owner">'+esc(profileLabel(p))+'　'+cards.length+'まい</p><div class="album-filter" role="group" aria-label="しゅるい">'+filters+'</div>'+(covers?'<div class="album-covers">'+covers+'</div>':'<p class="muted">この カードは まだ ないよ。</p>')+nav+act('close','とじる','button secondary full'));
+  }
+  function clearPreview(){
+    if(previewURL)URL.revokeObjectURL(previewURL);
+    previewURL=null;
+  }
+  // Render locally from the archived print choices. No screenshots, remote files or metadata.
+  async function saveCard(p,index){
+    const item=albumCards(p)[index],card=dialogContent.querySelector('.archive.stamp-card');
+    if(!item||!card)return;
+    const {c,pile,e}=item,gold=pile==='gold';
+    const button=dialogContent.querySelector('[data-act=album-save]');
+    button.disabled=true;button.textContent='がぞうを つくっています…';
+    const paper=e.paper||p;
+    const cards=[...card.querySelectorAll('.mark')];
+    const marks=[...c.marks,...Array(c.goal-c.marks.length).fill(e.stamp)];
+    const theme=getComputedStyle(card);
+    const dark=gold?'#724100':theme.getPropertyValue('--purple').trim();
+    const ink=gold?'#c2871d':theme.getPropertyValue('--stamp-ink').trim();
+    const edge=gold?'#e6ad3c':theme.getPropertyValue('--line').trim();
+    const width=1200,rows=Math.ceil(c.goal/5),height=375+rows*218;
+    const canvas=document.createElement('canvas');
+    canvas.width=width;canvas.height=height;
+    const ctx=canvas.getContext('2d');
+    const images=new Map();
+    const image=src=>{
+      if(!images.has(src))images.set(src,new Promise((resolve,reject)=>{
+        const img=new Image();img.onload=()=>resolve(img);img.onerror=reject;img.src=src;
+      }));
+      return images.get(src);
+    };
+    function box(x,y,w,h,r,fill,line='',size=2){
+      ctx.beginPath();
+      if(ctx.roundRect)ctx.roundRect(x,y,w,h,r);else ctx.rect(x,y,w,h);
+      ctx.fillStyle=fill;ctx.fill();
+      if(line){ctx.strokeStyle=line;ctx.lineWidth=size;ctx.stroke();}
+    }
+    function text(t,x,y,size,max,color=dark,font='sans-serif'){
+      ctx.font='900 '+size+'px '+font;ctx.fillStyle=color;
+      ctx.textAlign='center';ctx.textBaseline='middle';
+      ctx.fillText(t,x,y,max);
+    }
+    function drawMark(img,x,y,side,color){
+      const k=side/Math.max(img.width,img.height),w=img.width*k,h=img.height*k;
+      if(!color){ctx.drawImage(img,x-w/2,y-h/2,w,h);return;}
+      const layer=document.createElement('canvas');
+      layer.width=layer.height=200;
+      const g=layer.getContext('2d');
+      g.drawImage(img,(200-w)/2,(200-h)/2,w,h);
+      g.globalCompositeOperation='source-in';g.fillStyle=color;g.fillRect(0,0,200,200);
+      ctx.drawImage(layer,x-100,y-100);
+    }
+    try{
+      const art=gold?['poop','gift','gift','poop']:paperArt[paper.design]||paperArt.animals;
+      const icons=await Promise.all(art.map(k=>image('./picture-icons/'+k+'.webp')));
+      const pics=await Promise.all(marks.map(async(id,i)=>{
+        const el=cards[i].querySelector('.stamp-art');
+        if(!el)throw Error();
+        const src=el.tagName==='IMG'?el.src:'./'+D.presets[id].art;
+        if(!D.presets[id]&&!/^data:image\/(png|jpeg|webp);base64,/i.test(src))throw Error();
+        return image(src);
+      }));
+      if(!card.isConnected)return;
+      ctx.fillStyle='#fff';ctx.fillRect(0,0,width,height);
+      if(gold){
+        const foil=ctx.createLinearGradient(0,0,width,height);
+        ['#ffef9f','#ffd06a','#fff7dc','#ffde79','#fffaeb','#f7c246'].forEach((c,i)=>foil.addColorStop(i/5,c));
+        ctx.fillStyle=foil;ctx.fillRect(0,0,width,height);
+      }
+      ctx.save();ctx.globalAlpha=gold?.23:.14;ctx.fillStyle=ink;
+      if(!gold&&paper.pattern==='stripes'){
+        for(let x=-height;x<width;x+=78){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x+30,0);ctx.lineTo(x+30+height,height);ctx.lineTo(x+height,height);ctx.fill();}
+      }else if(!gold&&paper.pattern==='check'){
+        for(let i=0;i<Math.max(width,height);i+=72){ctx.fillRect(i,0,35,height);ctx.fillRect(0,i,width,35);}
+      }else{
+        for(let y=0;y<height;y+=45)for(let x=0;x<width;x+=90){
+          const left=x+(y%90?45:0);
+          if(gold||paper.pattern==='stars')text('★',left,y,29,36,ink);
+          else{ctx.beginPath();ctx.arc(left,y,8,0,Math.PI*2);ctx.fill();}
+        }
+      }
+      ctx.restore();ctx.strokeStyle=ink;ctx.lineWidth=9;ctx.strokeRect(13,13,width-26,height-26);
+      ctx.setLineDash([12,11]);ctx.lineWidth=3;ctx.strokeRect(28,28,width-56,height-56);ctx.setLineDash([]);
+      box(187,57,826,164,72,'#fff',edge,5);
+      text((gold?'うんちの とくべつカード':'スタンプカード')+'　'+(c.completed+1)+'まいめ',600,111,45,760);
+      text([p.name.trim(),dateLabel(e.at)+' かんせい！'].filter(Boolean).join('　'),600,172,35,740);
+      drawMark(icons[0],109,139,115);drawMark(icons[3],1091,139,115);
+      for(const [i,cell] of cards.entries()){
+        const x=164+(i%5+(c.goal<5?(5-c.goal)/2:0))*218,y=351+Math.floor(i/5)*218;
+        const finish=i===c.goal-1;
+        ctx.setLineDash(finish?[]:[12,10]);
+        box(x-98,y-98,196,196,42,'#fff',finish?ink:edge,finish?7:4);ctx.setLineDash([]);
+        if(finish)text('★',x+80,y-90,50,54,ink);
+        const words=cell.querySelector('.words'),el=cell.querySelector('.stamp-art');
+        const color=getComputedStyle(el).getPropertyValue('--stamp-ink').trim()||ink;
+        const angle=parseFloat(cell.querySelector('.imprint').style.transform.slice(7))||0;
+        ctx.save();ctx.translate(x,y);ctx.rotate(angle*Math.PI/180);
+        if(words)text(words.textContent,0,-59,31,161,getComputedStyle(words).color,'Stamp, sans-serif');
+        drawMark(pics[i],0,words?18:0,words?130:152,el.tagName==='IMG'?null:color);
+        ctx.restore();
+      }
+      const y=height-86;
+      box(188,y-43,824,86,43,'#fff',edge,4);
+      text(e.paper?.reward?.name||'よく できました！',600,y,39,754);
+      drawMark(icons[1],115,y,84);drawMark(icons[2],1085,y,84);
+      const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+      if(!blob)throw Error();
+      if(!card.isConnected)return;
+      const filename='stamp-'+pile+'-'+(c.completed+1)+'.png';
+      modal('album-preview','がぞうを ほぞん','<img id="album-result" alt="かんせいした カード"><a class="button primary full album-download" download="'+filename+'">がぞうを ほぞん</a><p class="muted">しゃしんに いれるときは、えを ながおし してね。</p>'+act('album-detail','もどる','button secondary full',String(index)));
+      previewURL=URL.createObjectURL(blob);
+      dialogContent.querySelector('#album-result').src=previewURL;
+      dialogContent.querySelector('.album-download').href=previewURL;
+    }catch{
+      if(!card.isConnected)return;
+      button.disabled=false;button.textContent='がぞうを ほぞん';
+      showToast('がぞうを つくれませんでした。もういちど ためしてね。',true);
+    }finally{canvas.width=canvas.height=1;}
+  }
   function showAlbum(p,index){
-    const cards=D.completedCards(state,p.id);
+    const cards=albumCards(p);
     if(!cards[index])return;
     const {e,pile,c}=cards[index];
     const marks=[...c.marks,...Array(c.goal-c.marks.length).fill(e.stamp)];
@@ -215,12 +398,12 @@
     const grid=marks.map(m=>'<li class="mark filled">'+(m?stampIcon(m):'？')+'</li>').join('');
     const paper=e.paper||p;
     const gold=pile==='gold';
-    const nav=(index+1<cards.length?act('album','← まえ','mini-button',String(index+1)):'<span></span>')+
+    const nav=(index+1<cards.length?act('album-detail','← まえ','mini-button',String(index+1)):'<span></span>')+
       '<span>'+(cards.length-index)+' / '+cards.length+'</span>'+
-      (index?act('album','つぎ →','mini-button',String(index-1)):'<span></span>');
+      (index?act('album-detail','つぎ →','mini-button',String(index-1)):'<span></span>');
     modal('album','できた カード','<div class="album-nav">'+nav+'</div><section data-theme="'+cardColor(paper.color)+'" class="stamp-card archive'+(gold?' gold-card':'')+'" '+
-      (gold?'':'data-pattern="'+esc(paper.pattern||'dots')+'"')+'><h3>'+(gold?'うんちの とくべつカード':'スタンプカード')+'　'+(c.completed+1)+'まいめ</h3><p>'+
-      esc(new Date(e.at).toLocaleDateString('ja-JP'))+'　かんせい！</p><ol class="stamp-grid">'+grid+'</ol>'+(gold?'':(paperArt[paper.design]||paperArt.animals).map(k=>picture(k+'.webp')).join(''))+(e.paper?.reward?'<p>'+esc(e.paper.reward.name)+'</p>':'')+'</section>'+act('close','とじる','button primary full'));
+      (gold?'':'data-pattern="'+esc(paper.pattern||'dots')+'"')+'><h3>'+(gold?'うんちの とくべつカード':'スタンプカード')+' <span class="archive-number">'+(c.completed+1)+'まいめ</span></h3><p>'+
+      esc([p.name.trim(),dateLabel(e.at)].filter(Boolean).join('　'))+'　かんせい！</p><ol class="stamp-grid">'+grid+'</ol>'+(gold?'':(paperArt[paper.design]||paperArt.animals).map(k=>picture(k+'.webp')).join(''))+(e.paper?.reward?'<p>'+esc(e.paper.reward.name)+'</p>':'')+'</section>'+act('album-save','がぞうを ほぞん','button primary full',String(index))+act('album-back','アルバムに もどる','button secondary full',String(index))+act('close','とじる','text-button'));
     dialogContent.querySelectorAll('.archive .mark').forEach((cell,i)=>{
       if(!marks[i])return;
       cell.dataset.id=links[i]?.id||'';
@@ -238,6 +421,7 @@
     return '<div class="ticket-shell'+(t.pile==='gold'?' special':'')+'" data-ticket-color="'+color+'" data-reward-type="'+t.type+'"><article class="ticket'+(t.usedAt?' spent':' intact')+'"><div class="ticket-picture"><img loading="eager" src="./reward-art/'+t.type+'.webp" alt="'+D.rewardTypes[t.type].name+'の え" width="720" height="368" draggable="false"></div><div class="ticket-details"><small class="ticket-kind">'+(t.pile==='gold'?'とくべつ ごほうびけん':'ごほうびけん')+'</small><h3>'+esc(t.name)+'</h3><div class="ticket-actions"><small>'+status+'</small>'+(t.usedAt||preview==='redeem'?'<span class="used-stamp">つかった</span>':preview?'':act('use','つかう','mini-button ticket-use',t.id))+'</div></div></article>'+stub+'</div>';
   }
   function modal(which,title,body) {
+    clearPreview();
     if(which!=='use')pendingCoupon=null;
     delete dialog.dataset.theme;
     mode=which;
@@ -248,6 +432,7 @@
   }
   function close() { if (!dialog.open) return; dialog.close(); }
   dialog.addEventListener('close',()=>{
+    clearPreview();
     mode=null;gate=null;pendingCoupon=null;
     if (focusBefore?.isConnected) focusBefore.focus({preventScroll:true});
     else content.querySelector('h1')?.focus({preventScroll:true});
@@ -273,7 +458,7 @@
   }
   function parentPanel(){
     const p=profile();
-    modal('parent','保護者メニュー','<div class="parent-list">'+(p?act('edit-open',picture('settings.svg')+' '+esc(D.profileName(state,p))+'の設定','button secondary'):act('first','＋ カードを作る','button secondary'))+act('add-open','＋ きょうだいのカードを作る','button secondary')+act('spent-list','つかったごほうび券の履歴','button secondary')+act('sync-open','複数端末で同期（上級者向け）','button secondary')+act('device-open',picture('settings.svg')+' この端末の設定','button secondary')+act('custom','カスタムスタンプ','button secondary')+act('backup','↓ バックアップを保存','button secondary')+act('restore','↑ バックアップを復元','button secondary')+act('install','＋ ホーム画面への追加方法','button secondary')+'</div><p class="muted small">同期は任意です。バックアップには記録とカスタムスタンプが含まれます。</p>');
+    modal('parent','保護者メニュー','<div class="parent-list">'+(p?act('edit-open',picture('settings.svg')+' '+esc(D.profileName(state,p))+'の設定','button secondary'):act('first','＋ カードを作る','button secondary'))+act('add-open','＋ きょうだいのカードを作る','button secondary')+act('spent-list','つかったごほうび券の履歴','button secondary')+act('sync-open','複数端末で同期（上級者向け）','button secondary')+act('device-open',picture('settings.svg')+' この端末の設定','button secondary')+act('custom','カスタムスタンプ','button secondary')+act('backup','↓ バックアップを保存','button secondary')+act('restore','↑ バックアップを復元','button secondary')+act('install','＋ ホーム画面への追加方法','button secondary')+act('help','？　使い方と同期の案内','button secondary')+'</div><p class="muted small">同期は任意です。バックアップには記録とカスタムスタンプが含まれます。</p>');
   }
   function options(labels,value){
     return Object.keys(labels).map(k=>'<option value="'+esc(k)+'"'+(String(k)===String(value)?' selected':'')+'>'+esc(labels[k])+'</option>').join('');
@@ -339,8 +524,11 @@
     modal('custom','カスタムスタンプ','<p>登録数 '+list.length+' / 120枚</p>'+
       act('photos','写真・画像から追加','button primary full')+'<p class="muted small">複数枚選べます。名前は自動で付きます。</p>'+act('import-stamps','JSONから追加','button secondary full')+
       (tiles?act('export-art','絵柄をJSONで保存','button secondary full'):'')+
-      '<details class="form-detail"><summary>JSONの作り方・AIへの依頼文</summary><div class="detail-body">画像から直接登録する場合は変換不要です。JSONを作る場合は、画像と下の依頼文をChatGPTなどのAIに渡し、受け取ったファイルを「JSONから追加」で選んでください。<textarea id="stamp-prompt" readonly aria-label="AIへの依頼文">添付画像を1枚ずつ、長辺256px以内の透過PNGに変換し、次の形式のJSONファイルを作ってください。例 [{"name":"りんご","value":"data:image/png;base64,……"}]。nameは画像に合う重複しないひらがな60文字以内。valueには省略せず実際の画像データをBase64で入れてください。外部URLは使わず、ダウンロードできるファイルで渡してください。</textarea>'+act('copy-prompt','依頼文をコピー','button secondary full')+'<span id="copy-status" role="status"></span><p>PNG・JPEG・WebPの画像データURLに対応。JSONは約67MBまでです。同じ名前は登録できません。</p></div></details>'+
+      imageRequestUI()+'<details class="form-detail"><summary>JSONの作り方・AIへの依頼文</summary><div class="detail-body">画像から直接登録する場合は変換不要です。JSONを作る場合は、画像と下の依頼文をChatGPTなどのAIに渡し、受け取ったファイルを「JSONから追加」で選んでください。<textarea id="stamp-prompt" readonly aria-label="AIへの依頼文">添付画像を1枚ずつ、長辺256px以内の透過PNGに変換し、次の形式のJSONファイルを作ってください。例 [{"name":"りんご","value":"data:image/png;base64,……"}]。nameは画像に合う重複しないひらがな60文字以内。valueには省略せず実際の画像データをBase64で入れてください。外部URLは使わず、ダウンロードできるファイルで渡してください。</textarea>'+act('copy-prompt','依頼文をコピー','button secondary full')+'<span id="copy-status" role="status"></span><p>PNG・JPEG・WebPの画像データURLに対応。JSONは約67MBまでです。同じ名前は登録できません。</p></div></details>'+
       (tiles?'<ul class="custom-list">'+tiles+'</ul>':'<p>まだ登録されていません。</p>')+act('custom-back','保護者メニューに戻る','button secondary full'));
+    fillArtRequest();
+    dialogContent.querySelector('#art-subject').addEventListener('input',fillArtRequest);
+    dialogContent.querySelector('#art-look').addEventListener('change',fillArtRequest);
     dialogContent.querySelectorAll('.custom-list img').forEach(img=>matchInk(img,null));
   }
   // Choose an actual ink sample from the dominant readable color cluster.
@@ -877,7 +1065,17 @@ function trimmedStamp(image){
         },pressSequence,render);
         break;
       }
-      case 'album': if(p&&view==='history')showAlbum(p,Number(id));break;
+      case 'help': guide(mode==='parent'?'sync':view);break;
+      case 'guide-topic': if(mode==='guide')guide(id);break;
+      case 'guide-next': case 'guide-prev':
+        if(mode==='guide')guide(id,Number(dialogContent.querySelector('.guide-page').dataset.step)+(a==='guide-next'?1:-1));
+        break;
+      case 'album': if(p&&view==='history'){albumKind='all';showCovers(p);}break;
+      case 'album-filter': if(p&&mode==='covers'&&['all','normal','gold'].includes(id)){albumKind=id;showCovers(p);}break;
+      case 'album-page': if(p&&mode==='covers')showCovers(p,Number(id));break;
+      case 'album-back': if(p&&mode==='album')showCovers(p,Math.floor(Number(id)/albumSize));break;
+      case 'album-detail': if(p&&view==='history')showAlbum(p,Number(id));break;
+      case 'album-save': if(p&&mode==='album')saveCard(p,Number(id));break;
       case 'more-history': if(view==='history'){historyLimit+=40;render();}break;
       case 'stamp-detail': {
         const e=p&&state.events.find(x=>x.profile===p.id&&x.id===id);
@@ -912,8 +1110,10 @@ function trimmedStamp(image){
       case 'restore-start': ask(()=>modal('restore-choose','バックアップを読み込む','<p>先に保存しておいたバックアップJSONをえらんでください。</p>'+act('restore','ファイルを選ぶ','button primary full')));break;
       case 'restore': document.querySelector('#backup-input').click();break;
       case 'restore-confirm': if(mode==='restore-verify'&&restoreData) changed(()=>({replacement:restoreData.data}),()=>{restoreData=null;view='card';render();close();showToast('バックアップを復元しました。');});break;
-      case 'copy-prompt': {
-        const box=document.querySelector('#stamp-prompt'),status=document.querySelector('#copy-status');
+      case 'copy-art-prompt': case 'copy-prompt': {
+        const image=a==='copy-art-prompt';
+        const box=document.querySelector(image?'#art-request':'#stamp-prompt'),status=document.querySelector(image?'#art-copy-status':'#copy-status');
+        if(image&&!dialogContent.querySelector('#art-subject')?.value.trim()){status.textContent='作りたいものを入力してください。';return;}
         if(!box)break;
         const fallback=()=>{box.focus();box.select();status.textContent='依頼文を選択しました。長押ししてコピーしてください。';};
         if(navigator.clipboard)navigator.clipboard.writeText(box.value).then(()=>status.textContent='コピーしました',fallback);
