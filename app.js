@@ -328,13 +328,15 @@
       const layer=document.createElement('canvas');
       layer.width=layer.height=200;
       const g=layer.getContext('2d');
-      g.drawImage(scroll,...frame.map(n=>2*n));
+      g.drawImage(scroll.mask,...frame.map(n=>2*n));
       g.globalCompositeOperation='source-in';
       g.fillStyle=getComputedStyle(wrap.querySelector('.stamp-scroll')).backgroundColor;
       g.fillRect(0,0,200,200);
       g.globalCompositeOperation='source-over';
+      g.drawImage(scroll.relief,...frame.map(n=>2*n));
       const [left,top,w,h]=art.map(n=>2*n);
       drawMark(pic,left+w/2,top+h/2,w,color,g,h);
+      g.globalAlpha=1;
       if(words){
         const size=2*parseFloat(words.style.fontSize),letters=[...words.textContent];
         g.font='900 '+size+'px Stamp,sans-serif';
@@ -351,8 +353,15 @@
         });
       }
       g.globalCompositeOperation='source-atop';
-      g.globalAlpha=1;
-      g.drawImage(shimmer(Number(wrap.dataset.grain)).canvas,0,0,200,200);
+      const foil=shimmer(Number(wrap.dataset.grain),wrap.dataset.tint).canvas;
+      g.save();
+      if(!color){
+        g.globalAlpha=.3;g.drawImage(foil,0,0,200,200);
+        g.beginPath();g.rect(0,0,200,200);g.rect(left,top,w,h);g.clip('evenodd');
+        g.globalAlpha=.93;
+      }
+      g.drawImage(foil,0,0,200,200);
+      g.restore();
       const grain=grains.get(Number(wrap.dataset.grain));
       if(grain){
         g.globalCompositeOperation='destination-in';
@@ -361,7 +370,7 @@
       ctx.drawImage(layer,-100,-100);
     }
     try{
-      const scroll=gold?await image(goldScroll):null;
+      const scroll=gold?seal():null;
       if(gold&&document.fonts)await document.fonts.ready;
       const art=gold?['poop','gift','gift','poop']:paperArt[paper.design]||paperArt.animals;
       const icons=await Promise.all(art.map(k=>image('./picture-icons/'+k+'.webp')));
@@ -528,6 +537,7 @@
   const previews=new Map();
   function setInk(panel,ink){
     panel.dataset.ink=ink;
+    panel.querySelectorAll('.shape-choices .gold-imprint').forEach(wrap=>metal(wrap,inkPalette[ink]));
     panel.querySelector('.shape-choices').style.setProperty('--stamp-ink',inkPalette[ink]);
     panel.querySelectorAll('[data-act=ink]').forEach(btn=>btn.setAttribute('aria-pressed',String(btn.dataset.id===ink)));
   }
@@ -605,7 +615,7 @@ function trimmedStamp(image){
   function matchInk(img,words,ornament){
     function setColor(color){
       if(words)words.style.color=color;
-      if(ornament)ornament.style.setProperty('--stamp-ink',color);
+      if(ornament){ornament.style.setProperty('--stamp-ink',color);metal(ornament,color);}
     }
     function apply(){
       const key=img.src;
@@ -747,12 +757,55 @@ function trimmedStamp(image){
   }
   // Keep the same grain when reopening a card, without storing image data.
   const grains=new Map();
-  const goldScroll='./asobi-stamps/gold-scroll.webp';
-  // Neutral highlights and shadows preserve each ink colour, including multicolour art.
+  // One symmetric crest shared by the live ink masks and exported cards.
+  let crest;
+  function seal(){
+    if(crest)return crest;
+    const mask=document.createElement('canvas'),relief=document.createElement('canvas');
+    mask.width=mask.height=relief.width=relief.height=400;
+    const g=mask.getContext('2d');
+    g.scale(2,2);
+    for(let side=0;side<2;side++){
+      g.fill(new Path2D('M82 182 C31 173 13 124 18 66 Q23 46 12 43 C-1 40 0 67 11 61 C16 58 9 52 9 55 Q10 49 14 53 C9 122 29 182 82 190 Z'));
+      for(const [x,y,a,s] of [[18,42,14,1],[15,89,-22,.86],[20,128,-32,1],[36,160,-55,1],[61,181,-70,.82],[18,110,23,.84],[30,146,15,.94],[54,170,0,.83]]){
+        g.save();g.translate(x,y);g.rotate(a*Math.PI/180);g.scale(s,s);
+        g.fill(new Path2D('M0 0 Q-15 -21 0 -35 Q15 -21 0 0Z'));g.restore();
+      }
+      g.translate(200,0);g.scale(-1,1);
+    }
+    g.fill(new Path2D('M79 169 L91 177 L100 161 L109 177 L121 169 L116 190 H84 Z M84 193 H116 V198 H84Z'));
+    for(const [x,y] of [[79,168],[100,161],[121,168]]){
+      g.beginPath();g.arc(x,y,3.6,0,Math.PI*2);g.fill();
+    }
+    // Bevel the inside edge only. No shadow on the paper.
+    let light;const ctx=relief.getContext('2d');
+    for(const [delta,color] of [[4,'#ffffffa0'],[-4,'#35083583']]){
+      ctx.globalCompositeOperation='source-over';
+      ctx.fillStyle=color;ctx.fillRect(0,0,400,400);
+      ctx.globalCompositeOperation='destination-out';
+      ctx.drawImage(mask,delta,delta);
+      if(delta>0){
+        light=document.createElement('canvas');light.width=light.height=400;
+        light.getContext('2d').drawImage(relief,0,0);ctx.clearRect(0,0,400,400);
+      }
+    }
+    ctx.globalCompositeOperation='source-over';ctx.drawImage(light,0,0);
+    ctx.globalCompositeOperation='destination-in';ctx.drawImage(mask,0,0);
+    crest={mask,relief,outline:'url('+mask.toDataURL()+')',bevel:'url('+relief.toDataURL()+')'};
+    return crest;
+  }
+  function reflection(color){
+    const [r,g,b]=color.startsWith('#')?color.slice(1).match(/../g).map(n=>parseInt(n,16)):color.match(/\d+/g).map(Number);
+    if(Math.max(r,g,b)-Math.min(r,g,b)<28)return '#c5efff';
+    if(r>=Math.max(g,b))return g>100?'#ffef57':b>96?'#ffabf6':'#ff939c';
+    if(g>=b)return '#62ceff';
+    return r>g?'#55c5ff':'#41ffd1';
+  }
   const foils=new Map();
-  function shimmer(key){
-    key%=4;
-    if(foils.has(key))return foils.get(key);
+  function shimmer(key,tint='#c5efff'){
+    key%=2;
+    const id=key+tint;
+    if(foils.has(id))return foils.get(id);
     const size=96,canvas=document.createElement('canvas');
     canvas.width=canvas.height=size;
     const g=canvas.getContext('2d');
@@ -760,17 +813,21 @@ function trimmedStamp(image){
     const random=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);
     const phase=random()*Math.PI*2;
     for(let y=0;y<size;y++)for(let x=0;x<size;x++){
-      // A soft reflection across closely packed, irregular metal flakes.
       const u=(x+.63*y)/size;
-      const sheen=.14*Math.sin(11*u+phase)+.08*Math.sin(24*u+phase);
-      const facet=random()*1.1-.43+sheen;
-      g.fillStyle=facet<0?'#000':'#fff';
-      g.globalAlpha=Math.min(.9,Math.abs(facet)*(facet<0?.77:1));
-      g.fillRect(x,y,random()<.28?2:1,1);
+      const sheen=.5+.32*Math.sin(11*u+phase)+.18*Math.sin(24*u+phase);
+      const facet=random();
+      g.fillStyle=facet<.36?'#000':facet>.89?'#fff':tint;
+      g.globalAlpha=facet<.36?.27*random():facet>.89?.4+.58*random():.04+sheen*.90*(.25+.75*random());
+      g.fillRect(x,y,random()<.26?2:1,1);
     }
     const foil={canvas,texture:'url('+canvas.toDataURL()+')'};
-    foils.set(key,foil);
+    foils.set(id,foil);
     return foil;
+  }
+  function metal(wrap,color){
+    const tint=reflection(color);
+    wrap.dataset.tint=tint;
+    wrap.style.setProperty('--mica',shimmer(Number(wrap.dataset.grain),tint).texture);
   }
   // [left, top, width, height] as percentages of one impression.
   const goldLayout=praise=>praise
@@ -821,7 +878,7 @@ function trimmedStamp(image){
       }
       wrap.append(words);
     }
-    if(art.tagName==='IMG')matchInk(art,wrap.querySelector('.words'),gold?wrap:null);
+
     wrap.style.transform='rotate('+(seed%11-5)+'deg)';
     const key=seed%16;
     if(!grains.has(key)){
@@ -839,10 +896,13 @@ function trimmedStamp(image){
       }
       grains.set(key,{canvas,mask:'url('+canvas.toDataURL()+')'});
     }
-    if(gold){
-      wrap.style.setProperty('--mica',shimmer(key).texture);
-    }
     wrap.dataset.grain=key;
+    if(gold){
+      wrap.style.setProperty('--crest',seal().outline);
+      wrap.style.setProperty('--bevel',seal().bevel);
+      metal(wrap,inkPalette[print?.ink]||inkPalette[cardColor(profile().color)]);
+    }
+    if(art.tagName==='IMG')matchInk(art,wrap.querySelector('.words'),gold?wrap:null);
     wrap.style.setProperty('--grain',grains.get(key).mask);
   }
   let audio;

@@ -597,8 +597,8 @@ a.album-download{display:flex;align-items:center;justify-content:center;width:10
 
 .gold-imprint .stamp-scroll{
   background-color:var(--stamp-ink);
-  -webkit-mask:url("./asobi-stamps/gold-scroll.webp") center/100% 100% no-repeat;
-  mask:url("./asobi-stamps/gold-scroll.webp") center/100% 100% no-repeat
+  -webkit-mask:var(--crest) center/100% 100% no-repeat;
+  mask:var(--crest) center/100% 100% no-repeat
 }
 /* Use the existing ink masks for shapes and ornament. Photos supply their own alpha. */
 .gold-imprint :is(.stamp-scroll,.stamp-ink),.gold-imprint .ink-edge:has(img)::after{
@@ -607,7 +607,7 @@ a.album-download{display:flex;align-items:center;justify-content:center;width:10
   background-size:100cqw 100cqw
 }
 .gold-imprint .ink-edge:has(img)::after{
-  content:"";position:absolute;inset:0;pointer-events:none;
+  content:"";position:absolute;inset:0;pointer-events:none;opacity:.3;
   -webkit-mask:var(--art-mask,linear-gradient(transparent,transparent)) center/contain no-repeat;
   mask:var(--art-mask,linear-gradient(transparent,transparent)) center/contain no-repeat
 }
@@ -615,4 +615,7 @@ a.album-download{display:flex;align-items:center;justify-content:center;width:10
   background:currentColor var(--mica) center/100cqw 100cqw;
   -webkit-background-clip:text;background-clip:text;
   -webkit-text-fill-color:transparent
+}
+.gold-imprint .stamp-scroll::after{
+  content:"";position:absolute;inset:0;background:var(--bevel) center/100% 100% no-repeat
 }
