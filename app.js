@@ -351,9 +351,8 @@
         });
       }
       g.globalCompositeOperation='source-atop';
-      g.globalAlpha=.82;
-      g.drawImage(shimmer(Number(wrap.dataset.grain)).canvas,0,0,200,200);
       g.globalAlpha=1;
+      g.drawImage(shimmer(Number(wrap.dataset.grain)).canvas,0,0,200,200);
       const grain=grains.get(Number(wrap.dataset.grain));
       if(grain){
         g.globalCompositeOperation='destination-in';
@@ -749,44 +748,27 @@ function trimmedStamp(image){
   // Keep the same grain when reopening a card, without storing image data.
   const grains=new Map();
   const goldScroll='./asobi-stamps/gold-scroll.webp';
-  // A short looping sprite keeps each fleck stationary with an independent pulse.
+  // Neutral highlights and shadows preserve each ink colour, including multicolour art.
   const foils=new Map();
   function shimmer(key){
     key%=4;
     if(foils.has(key))return foils.get(key);
-    const size=80,frames=32;
-    const strip=document.createElement('canvas');
-    strip.width=size*frames;strip.height=size;
-    const g=strip.getContext('2d');
+    const size=96,canvas=document.createElement('canvas');
+    canvas.width=canvas.height=size;
+    const g=canvas.getContext('2d');
     let n=key+91;
     const random=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);
-    // Fine, neutral mica stays visible even when motion is disabled.
-    const canvas=document.createElement('canvas');
-    canvas.width=canvas.height=size;
-    const base=canvas.getContext('2d');
+    const phase=random()*Math.PI*2;
     for(let y=0;y<size;y++)for(let x=0;x<size;x++){
-      const tone=random();
-      if(tone<.32)continue;
-      base.fillStyle=tone<.49?'#000':'#fff';
-      base.globalAlpha=tone<.49?.12*random():.06+.44*random()**2;
-      base.fillRect(x,y,1,1);
+      // A soft reflection across closely packed, irregular metal flakes.
+      const u=(x+.63*y)/size;
+      const sheen=.14*Math.sin(11*u+phase)+.08*Math.sin(24*u+phase);
+      const facet=random()*1.1-.43+sheen;
+      g.fillStyle=facet<0?'#000':'#fff';
+      g.globalAlpha=Math.min(.9,Math.abs(facet)*(facet<0?.77:1));
+      g.fillRect(x,y,random()<.28?2:1,1);
     }
-    for(let i=0;i<330;i++){
-      const side=i<32?3:i<128?2:1;
-      const x=1+Math.floor(random()*(size-4)),y=1+Math.floor(random()*(size-4));
-      const phase=random(),cycles=1+Math.floor(random()*3);
-      const tint=['#fff','#fff','#fff','#dcfaff','#ffe4ff'][i%5];
-      base.fillStyle=tint;
-      base.globalAlpha=.11+.55*random()**3;
-      base.fillRect(x,y,side,side);
-      for(let frame=0;frame<frames;frame++){
-        const wave=Math.cos(2*Math.PI*(phase-cycles*frame/frames));
-        g.fillStyle=tint;
-        g.globalAlpha=.01+.97*Math.pow((1+wave)/2,8);
-        g.fillRect(frame*size+x,y,side,side);
-      }
-    }
-    const foil={canvas,texture:'url('+canvas.toDataURL()+')',url:'url('+strip.toDataURL()+')'};
+    const foil={canvas,texture:'url('+canvas.toDataURL()+')'};
     foils.set(key,foil);
     return foil;
   }
@@ -858,10 +840,7 @@ function trimmedStamp(image){
       grains.set(key,{canvas,mask:'url('+canvas.toDataURL()+')'});
     }
     if(gold){
-      const foil=shimmer(key);
-      wrap.style.setProperty('--glitter',foil.url);
-      wrap.style.setProperty('--mica',foil.texture);
-      wrap.style.setProperty('--twinkle-delay',-(seed%32)*.125+'s');
+      wrap.style.setProperty('--mica',shimmer(key).texture);
     }
     wrap.dataset.grain=key;
     wrap.style.setProperty('--grain',grains.get(key).mask);

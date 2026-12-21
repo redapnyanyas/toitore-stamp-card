@@ -603,7 +603,8 @@ a.album-download{display:flex;align-items:center;justify-content:center;width:10
 /* Use the existing ink masks for shapes and ornament. Photos supply their own alpha. */
 .gold-imprint :is(.stamp-scroll,.stamp-ink),.gold-imprint .ink-edge:has(img)::after{
   background-image:var(--mica);
-  background-size:100% 100%
+  background-position:center;
+  background-size:100cqw 100cqw
 }
 .gold-imprint .ink-edge:has(img)::after{
   content:"";position:absolute;inset:0;pointer-events:none;
@@ -611,16 +612,7 @@ a.album-download{display:flex;align-items:center;justify-content:center;width:10
   mask:var(--art-mask,linear-gradient(transparent,transparent)) center/contain no-repeat
 }
 .gold-imprint .words span{
-  background:currentColor var(--mica) center/5em 5em;
+  background:currentColor var(--mica) center/100cqw 100cqw;
   -webkit-background-clip:text;background-clip:text;
   -webkit-text-fill-color:transparent
-}
-@keyframes stamp-twinkle{to{background-position:100% 0,0 0}}
-@media (prefers-reduced-motion:no-preference){
-  .gold-imprint :is(.stamp-scroll,.stamp-ink),.gold-imprint .ink-edge:has(img)::after{
-    background-image:var(--glitter),var(--mica);
-    background-size:3200% 100%,100% 100%;
-    background-repeat:no-repeat;
-    animation:stamp-twinkle 4s steps(32,jump-none) var(--twinkle-delay) infinite
-  }
 }
