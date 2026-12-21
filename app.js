@@ -142,7 +142,7 @@
     const prompt=pending?'<div class="stamp-ready"><span class="visually-hidden" id="stamp-instruction">ここを おしてね！</span>'+act('cancel-stamp','やめる','mini-button')+'</div>':'';
     const emptyMark=i=>i===c.marks.length && pending
       ? '<li class="mark next stamp-target"><button type="button" data-act="place-stamp" data-id="'+pile+'" aria-label="'+(i+1)+'ばんに スタンプを おす" aria-describedby="stamp-instruction"><span class="stamp-place-label" aria-hidden="true">ここ</span></button></li>'
-      : '<li class="mark empty'+(i===c.marks.length?' next':'')+'">'+(pendingStamp||paused?'<span>'+(i+1)+'</span>':'<button type="button" data-act="stamp" aria-label="'+(i+1)+'ばんから きろくを えらぶ">'+(i===c.marks.length?'<span class="stamp-place-label">おす</span>':i+1)+'</button>')+'</li>';
+      : '<li class="mark empty'+(i===c.marks.length?' next':'')+'">'+(pendingStamp||paused?'<span>'+(i+1)+'</span>':'<button type="button" data-act="stamp" data-id="'+pile+'" aria-label="'+(i+1)+(isGold?'ばんに うんちの スタンプを えらぶ':'ばんから きろくを えらぶ')+'">'+(i===c.marks.length?'<span class="stamp-place-label">おす</span>':i+1)+'</button>')+'</li>';
     const marks=Array.from({length:c.goal},(_,i)=>i<c.marks.length
       ? '<li class="mark filled">'+(links[i].id?'<button type="button" class="stamp-detail" data-act="stamp-detail" data-pile="'+pile+'" data-index="'+i+'" data-id="'+esc(links[i].id)+'" aria-label="'+(i+1)+'ばんの スタンプの きろく"'+(pendingStamp?' disabled':'')+'>'+stampIcon(links[i].stamp)+'</button>':stampIcon(links[i].stamp))+'</li>'
       : emptyMark(i)).join('');
@@ -204,7 +204,9 @@
     const topics={
       card:['スタンプ',[
         ['おす ところを タッチ','カードの「おす」を おしてね。',stampDemo],
-        ['できたことを えらぶ','おとなと いっしょに えらぼう。',row([picture('chair.webp'),picture('water.webp'),picture('poop.webp')])],
+        profile()?.poo==='gold'
+          ?['カードを えらぶ','うんちは したの カード、ほかは うえだよ。',row([picture('water.webp'),picture('candy.webp'),picture('poop.webp')])]
+          :['できたことを えらぶ','おとなと いっしょに えらぼう。',row([picture('chair.webp'),picture('water.webp'),picture('poop.webp')])],
         ['えを えらぶ','こんどは どれに する？',row([stampIcon('asobi_art_firetruck'),stampIcon('asobi_art_penguin'),stampIcon('asobi_art_ice')])],
         ['ここに ぺったん！','「ここ」を おしたら、スタンプが つくよ。',row([stampIcon('asobi_art_firetruck'),'ここ','3'])]]],
       wallet:['ごほうび',[
@@ -539,7 +541,7 @@
       (ids===shapes?'<div class="ink-picker" role="group" aria-label="いろ">'+swatches+'</div>':'')+
       '</div><div class="art-grid">'+ids.map(id=>
         '<button type="button" data-act="choose-art" data-id="'+esc(id)+'" aria-label="'+esc(stampName(id))+'">'+stampIcon(id)+'</button>').join('')+'</div></section>').join('');
-    modal('choose','スタンプを えらぼう','<div id="pick-once" data-profile="'+esc(profileId)+'" data-kind="'+esc(kind)+'">'+sections+'</div>'+act('change-kind','もどる','button secondary full'));
+    modal('choose',gold&&kind==='poo'?'うんちの スタンプを えらぼう':'スタンプを えらぼう','<div id="pick-once" data-profile="'+esc(profileId)+'" data-kind="'+esc(kind)+'">'+sections+'</div>'+act('change-kind','もどる','button secondary full'));
     const panel=dialogContent.querySelector('#pick-once');
     panel.querySelectorAll('[data-act=ink]').forEach(btn=>btn.style.setProperty('--ink',inkPalette[btn.dataset.id]));
     setInk(panel,ink);
@@ -652,7 +654,7 @@ function trimmedStamp(image){
     const gold=poo==='gold', goldPart=form.querySelector('#gold-settings');
     goldPart.hidden=!gold;
     const explanation=form.querySelector('#poo-bonus-note');
-    explanation.textContent=gold?'うんちは専用カードだけに1個。おしっこは通常カードに'+count+'個。専用カードのゴールは別に設定できます。':'通常カードに、おしっこは'+count+'個、うんちは'+(count+1)+'個押します。';
+    explanation.textContent=gold?'上のカードはおしっこ（'+count+'個）とその他（1個）、下はうんち（1個）です。座れたをオンにすると上のカードから押せます。':'通常カードに、おしっこは'+count+'個、うんちは'+(count+1)+'個押します。';
     for (const part of ['reward','goldReward']) {
       const fields=form.querySelector('[data-reward-inputs="'+part+'"]');
       const on=form.elements[part+'Enabled'].value==='yes';
@@ -703,8 +705,14 @@ function trimmedStamp(image){
     dialog.dataset.theme=cardColor(p.color);
     refreshProfileOptions();
   }
+  function startPicker(profileId,kind){
+    const prepare=()=>chooseStamp(profileId,kind);
+    if(stampCheck)ask(prepare);else prepare();
+  }
   function recordPanel(profileId, old=null) {
-    const p=D.fetchProfile(state,profileId), allowed=D.kinds.filter(x=>(x!=='sit'||p.sit||old?.kind==='sit')&&(x!=='both'||old?.kind==='both'));
+    const p=D.fetchProfile(state,profileId);
+    // Corrections must still allow a record to move between cards.
+    const allowed=!old&&p.poo==='gold'?(p.sit?['sit','pee','other']:['pee','other']):D.kinds.filter(x=>(x!=='sit'||p.sit||old?.kind==='sit')&&(x!=='both'||old?.kind==='both'));
     const selected=old && allowed.includes(old.kind)?old.kind:null;
     const buttons=allowed.map(k=>{
       const count=old?.kind===k?old:D.points(p,k);
@@ -736,38 +744,31 @@ function trimmedStamp(image){
   // Keep the same grain when reopening a card, without storing image data.
   const grains=new Map();
   const goldScroll='./asobi-stamps/gold-scroll.webp';
-  // Cache a few small transparent foils. Only their opacity changes during playback.
+  // A short looping sprite keeps each fleck stationary with an independent pulse.
   const foils=new Map();
   function shimmer(key){
+    key%=4;
     if(foils.has(key))return foils.get(key);
-    const canvas=document.createElement('canvas');
-    canvas.width=canvas.height=200;
-    const g=canvas.getContext('2d');
+    const size=80,frames=32;
+    const strip=document.createElement('canvas');
+    strip.width=size*frames;strip.height=size;
+    const g=strip.getContext('2d');
     let n=key+91;
     const random=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);
     g.fillStyle='#fff';
-    for(let i=0;i<225;i++){
-      g.globalAlpha=.35+.6*random();
-      g.beginPath();
-      g.arc(3+194*random(),4+192*random(),.65+1.45*random(),0,Math.PI*2);
-      g.fill();
-    }
-    // Four-point reflections on the scrolls and off-centre on the illustration.
-    function gleam(x,y,r){
-      g.save();g.translate(x,y);g.globalAlpha=.98;
-      g.shadowColor='#fff8bc';g.shadowBlur=4;
-      g.beginPath();g.moveTo(0,-r);
-      for(let j=0;j<4;j++){
-        g.quadraticCurveTo(r*.11,-r*.11,r,0);
-        g.rotate(Math.PI/2);
+    for(let i=0;i<430;i++){
+      const x=Math.floor(random()*size),y=Math.floor(random()*size);
+      const phase=random(),cycles=1+Math.floor(random()*3),peak=.55+.45*random();
+      for(let frame=0;frame<frames;frame++){
+        const wave=Math.cos(2*Math.PI*(phase+cycles*frame/frames));
+        g.globalAlpha=.07+(peak-.07)*Math.pow((1+wave)/2,6);
+        g.fillRect(frame*size+x,y,1,1);
       }
-      g.closePath();g.fill();g.restore();
     }
-    gleam(14,60+random()*70,11);
-    gleam(184,90+random()*70,9);
-    gleam(key%2?69:131,82+random()*43,10);
-    gleam(100,180,7);
-    const foil={canvas,url:'url('+canvas.toDataURL()+')'};
+    const canvas=document.createElement('canvas');
+    canvas.width=canvas.height=size;
+    canvas.getContext('2d').drawImage(strip,0,0);
+    const foil={canvas,url:'url('+strip.toDataURL()+')'};
     foils.set(key,foil);
     return foil;
   }
@@ -840,7 +841,7 @@ function trimmedStamp(image){
     }
     if(gold){
       wrap.style.setProperty('--glitter',shimmer(key).url);
-      wrap.style.setProperty('--twinkle-delay',-(seed%53)/10+'s');
+      wrap.style.setProperty('--twinkle-delay',-(seed%32)*.125+'s');
     }
     wrap.dataset.grain=key;
     wrap.style.setProperty('--grain',grains.get(key).mask);
@@ -1149,7 +1150,14 @@ function trimmedStamp(image){
         else prepareStamp(p.id,panel.dataset.kind,id,print);
         break;
       }
-      case 'change-kind': if(mode==='choose'&&p){if(dialogContent.querySelector('#pick-once').dataset.kind==='restyle')markMenu();else recordPanel(p.id);}break;
+      case 'change-kind':
+        if(mode==='choose'&&p){
+          const kind=dialogContent.querySelector('#pick-once').dataset.kind;
+          if(kind==='restyle')markMenu();
+          else if(p.poo==='gold'&&kind==='poo')close();
+          else recordPanel(p.id);
+        }
+        break;
       case 'custom': if(mode==='parent'||mode==='remove-art')customPanel();break;
       case 'custom-back': if(mode==='custom')parentPanel();break;
       case 'remove-art': {
@@ -1176,11 +1184,16 @@ function trimmedStamp(image){
             ()=>{if(wallet)wallet.hidden=false;content.setAttribute('aria-busy','false');});
         }
         break;
-      case 'stamp': if(p&&!pendingStamp)recordPanel(p.id);break;
+      case 'stamp':
+        if(!p||pendingStamp||view!=='card'||dialog.open)break;
+        if(id==='gold'&&p.poo==='gold')startPicker(p.id,'poo');
+        else if(id==='normal')recordPanel(p.id);
+        break;
       case 'cancel-stamp':
         if(pendingStamp){
+          const pile=pendingStamp.pile;
           pendingStamp=null;render();
-          const main=content.querySelector('[data-act="stamp"]');
+          const main=content.querySelector('[data-act="stamp"][data-id="'+pile+'"]');
           main?.focus({preventScroll:true});
 
         }
@@ -1329,8 +1342,7 @@ function trimmedStamp(image){
         changed(s=>D.correct(s,id,previous,kind,s.events.find(x=>x.id===previous&&x.profile===id)?.diaper===true),
           r=>{if(r.finished.length)complete(r);else{close();showToast('きろくを なおしたよ。');}});
       }else{
-        const prepare=()=>chooseStamp(id,kind);
-        if(stampCheck)ask(prepare);else prepare();
+        startPicker(id,kind);
       }
     }
   });

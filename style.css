@@ -597,15 +597,12 @@ a.album-download{display:flex;align-items:center;justify-content:center;width:10
 }
 .gold-imprint::after{
   content:"";position:absolute;inset:0;z-index:1;pointer-events:none;
-  background:var(--glitter) center/100% 100% no-repeat;opacity:.76
+  background:var(--glitter) left top/3200% 100% no-repeat;
+  image-rendering:pixelated
 }
-@keyframes stamp-twinkle{
-  0%,38%,100%{opacity:.33}
-  55%{opacity:1}
-  74%{opacity:.45}
-}
+@keyframes stamp-twinkle{to{background-position:100% 0}}
 @media (prefers-reduced-motion:no-preference){
-  :is(.stamp-card,.art-grid,.cover-seal) .gold-imprint::after{
-    animation:stamp-twinkle 5.3s ease-in-out var(--twinkle-delay) infinite
+  .gold-imprint::after{
+    animation:stamp-twinkle 4s steps(32,jump-none) var(--twinkle-delay) infinite
   }
 }
