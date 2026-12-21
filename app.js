@@ -326,6 +326,10 @@
       layer.width=layer.height=200;
       const g=layer.getContext('2d');
       g.drawImage(scroll,...frame.map(n=>2*n));
+      g.globalCompositeOperation='source-in';
+      g.fillStyle=getComputedStyle(wrap.querySelector('.stamp-scroll')).backgroundColor;
+      g.fillRect(0,0,200,200);
+      g.globalCompositeOperation='source-over';
       const [left,top,w,h]=art.map(n=>2*n);
       drawMark(pic,left+w/2,top+h/2,w,color,g,h);
       if(words){
@@ -343,6 +347,10 @@
           g.restore();
         });
       }
+      g.globalCompositeOperation='source-atop';
+      g.globalAlpha=.82;
+      g.drawImage(shimmer(Number(wrap.dataset.grain)).canvas,0,0,200,200);
+      g.globalAlpha=1;
       const grain=grains.get(Number(wrap.dataset.grain));
       if(grain){
         g.globalCompositeOperation='destination-in';
@@ -592,7 +600,11 @@ function trimmedStamp(image){
   return c;
 }
   const inkColors=new Map(),views=new Map();
-  function matchInk(img,words){
+  function matchInk(img,words,ornament){
+    function setColor(color){
+      if(words)words.style.color=color;
+      if(ornament)ornament.style.setProperty('--stamp-ink',color);
+    }
     function apply(){
       const key=img.src;
       try{
@@ -608,7 +620,7 @@ function trimmedStamp(image){
             img.src=source.url;
           }
         }
-        if(!words)return;
+        if(!words&&!ornament)return;
         if(!inkColors.has(key)){
           const canvas=document.createElement('canvas');
           canvas.width=canvas.height=56;
@@ -628,8 +640,8 @@ function trimmedStamp(image){
           if(inkColors.size>=150)inkColors.clear();
           inkColors.set(key,[...bins.values()].sort((a,b)=>b.score-a.score)[0]?.color||'#36313f');
         }
-        words.style.color=inkColors.get(key);
-      }catch{if(words)words.style.color='#36313f';}
+        setColor(inkColors.get(key));
+      }catch{setColor('#36313f');}
     }
     if(img.complete&&img.naturalWidth)apply();else img.addEventListener('load',apply,{once:true});
   }
@@ -724,6 +736,41 @@ function trimmedStamp(image){
   // Keep the same grain when reopening a card, without storing image data.
   const grains=new Map();
   const goldScroll='./asobi-stamps/gold-scroll.webp';
+  // Cache a few small transparent foils. Only their opacity changes during playback.
+  const foils=new Map();
+  function shimmer(key){
+    if(foils.has(key))return foils.get(key);
+    const canvas=document.createElement('canvas');
+    canvas.width=canvas.height=200;
+    const g=canvas.getContext('2d');
+    let n=key+91;
+    const random=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);
+    g.fillStyle='#fff';
+    for(let i=0;i<225;i++){
+      g.globalAlpha=.35+.6*random();
+      g.beginPath();
+      g.arc(3+194*random(),4+192*random(),.65+1.45*random(),0,Math.PI*2);
+      g.fill();
+    }
+    // Four-point reflections on the scrolls and off-centre on the illustration.
+    function gleam(x,y,r){
+      g.save();g.translate(x,y);g.globalAlpha=.98;
+      g.shadowColor='#fff8bc';g.shadowBlur=4;
+      g.beginPath();g.moveTo(0,-r);
+      for(let j=0;j<4;j++){
+        g.quadraticCurveTo(r*.11,-r*.11,r,0);
+        g.rotate(Math.PI/2);
+      }
+      g.closePath();g.fill();g.restore();
+    }
+    gleam(14,60+random()*70,11);
+    gleam(184,90+random()*70,9);
+    gleam(key%2?69:131,82+random()*43,10);
+    gleam(100,180,7);
+    const foil={canvas,url:'url('+canvas.toDataURL()+')'};
+    foils.set(key,foil);
+    return foil;
+  }
   // [left, top, width, height] as percentages of one impression.
   const goldLayout=praise=>praise
     ? {frame:[1,17,98,82],art:[20,24,60,56]}
@@ -749,11 +796,9 @@ function trimmedStamp(image){
     if(gold){
       wrap.classList.add('gold-imprint');
       const layout=goldLayout(praise!==false);
-      const scroll=new Image();
+      const scroll=document.createElement('span');
       scroll.className='stamp-scroll';
-      scroll.alt='';
-      scroll.draggable=false;
-      scroll.src=goldScroll;
+      scroll.setAttribute('aria-hidden','true');
       positionGold(scroll,layout.frame);
       positionGold(edge,layout.art);
       wrap.append(scroll);
@@ -775,7 +820,7 @@ function trimmedStamp(image){
       }
       wrap.append(words);
     }
-    if(art.tagName==='IMG')matchInk(art,wrap.querySelector('.words'));
+    if(art.tagName==='IMG')matchInk(art,wrap.querySelector('.words'),gold?wrap:null);
     wrap.style.transform='rotate('+(seed%11-5)+'deg)';
     const key=seed%16;
     if(!grains.has(key)){
@@ -792,6 +837,10 @@ function trimmedStamp(image){
         ctx.clearRect(Math.floor(random()*128),Math.floor(random()*128),size,size);
       }
       grains.set(key,{canvas,mask:'url('+canvas.toDataURL()+')'});
+    }
+    if(gold){
+      wrap.style.setProperty('--glitter',shimmer(key).url);
+      wrap.style.setProperty('--twinkle-delay',-(seed%53)/10+'s');
     }
     wrap.dataset.grain=key;
     wrap.style.setProperty('--grain',grains.get(key).mask);

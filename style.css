@@ -589,3 +589,23 @@ a.album-download{display:flex;align-items:center;justify-content:center;width:10
 .gold-card .stamp-detail,.cover-gold .cover-seal{grid-template:100%/100%}
 .gold-card .gold-imprint{flex:none;width:106%;height:106%}
 .cover-gold .cover-seal{border-radius:22%;padding:3px}
+
+.gold-imprint .stamp-scroll{
+  background-color:var(--stamp-ink);
+  -webkit-mask:url("./asobi-stamps/gold-scroll.webp") center/100% 100% no-repeat;
+  mask:url("./asobi-stamps/gold-scroll.webp") center/100% 100% no-repeat
+}
+.gold-imprint::after{
+  content:"";position:absolute;inset:0;z-index:1;pointer-events:none;
+  background:var(--glitter) center/100% 100% no-repeat;opacity:.76
+}
+@keyframes stamp-twinkle{
+  0%,38%,100%{opacity:.33}
+  55%{opacity:1}
+  74%{opacity:.45}
+}
+@media (prefers-reduced-motion:no-preference){
+  :is(.stamp-card,.art-grid,.cover-seal) .gold-imprint::after{
+    animation:stamp-twinkle 5.3s ease-in-out var(--twinkle-delay) infinite
+  }
+}
