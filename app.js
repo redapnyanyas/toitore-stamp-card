@@ -180,8 +180,9 @@
     } else {
       content.innerHTML=profileArea+heading+tabs+stampGrid(p,'normal')+((p.poo==='gold' || p.cards.gold.marks.length || p.cards.gold.completed)?stampGrid(p,'gold'):'');
       content.querySelectorAll('.stamp-grid').forEach(grid=>{
-        const slots=D.markSlots(state,p.id,grid.closest('.gold-card')?'gold':'normal');
-        grid.querySelectorAll('.filled .stamp-art').forEach((art,i)=>inkPrint(art,i,slots[i].print));
+        const gold=!!grid.closest('.gold-card');
+        const slots=D.markSlots(state,p.id,gold?'gold':'normal');
+        grid.querySelectorAll('.filled .stamp-art').forEach((art,i)=>inkPrint(art,i,slots[i].print,{gold}));
       });
     }
     content.insertAdjacentHTML('beforeend',storage);
@@ -260,6 +261,12 @@
     }).join('');
     const nav=cards.length<=albumSize?'':'<div class="album-nav">'+(albumPage?act('album-page','← まえ','mini-button',String(albumPage-1)):'<span></span>')+'<span>'+(albumPage+1)+' / '+Math.ceil(cards.length/albumSize)+'</span>'+(start+albumSize<cards.length?act('album-page','つぎ →','mini-button',String(albumPage+1)):'<span></span>')+'</div>';
     modal('covers','できた カード','<p class="album-owner">'+esc(profileLabel(p))+'　'+cards.length+'まい</p><div class="album-filter" role="group" aria-label="しゅるい">'+filters+'</div>'+(covers?'<div class="album-covers">'+covers+'</div>':'<p class="muted">この カードは まだ ないよ。</p>')+nav+act('close','とじる','button secondary full'));
+    dialogContent.querySelectorAll('.cover-gold .cover-seal').forEach(seal=>{
+      const {e,c}=cards[Number(seal.closest('button').dataset.id)];
+      seal.dataset.id=e.id;
+      inkPrint(seal.firstElementChild,c.goal-1,e.decor?.[c.goal-c.marks.length-1]?.print??e.print,
+        {gold:true,praise:(e.paper||p).praise});
+    });
   }
   function clearPreview(){
     if(previewURL)URL.revokeObjectURL(previewURL);
@@ -301,17 +308,51 @@
       ctx.textAlign='center';ctx.textBaseline='middle';
       ctx.fillText(t,x,y,max);
     }
-    function drawMark(img,x,y,side,color){
-      const k=side/Math.max(img.width,img.height),w=img.width*k,h=img.height*k;
-      if(!color){ctx.drawImage(img,x-w/2,y-h/2,w,h);return;}
+    function drawMark(img,x,y,side,color,target=ctx,maxHeight=side){
+      const k=Math.min(side/img.width,maxHeight/img.height),w=img.width*k,h=img.height*k;
+      if(!color){target.drawImage(img,x-w/2,y-h/2,w,h);return;}
       const layer=document.createElement('canvas');
       layer.width=layer.height=200;
       const g=layer.getContext('2d');
       g.drawImage(img,(200-w)/2,(200-h)/2,w,h);
       g.globalCompositeOperation='source-in';g.fillStyle=color;g.fillRect(0,0,200,200);
-      ctx.drawImage(layer,x-100,y-100);
+      target.drawImage(layer,x-100,y-100);
+    }
+    // Compose at the same relative positions as the picker before masking the whole stamp.
+    function drawGold(cell,pic,scroll,color){
+      const wrap=cell.querySelector('.imprint'),words=wrap.querySelector('.words');
+      const {frame,art}=goldLayout(!!words);
+      const layer=document.createElement('canvas');
+      layer.width=layer.height=200;
+      const g=layer.getContext('2d');
+      g.drawImage(scroll,...frame.map(n=>2*n));
+      const [left,top,w,h]=art.map(n=>2*n);
+      drawMark(pic,left+w/2,top+h/2,w,color,g,h);
+      if(words){
+        const size=2*parseFloat(words.style.fontSize),letters=[...words.textContent];
+        g.font='900 '+size+'px Stamp,sans-serif';
+        g.textAlign='center';g.textBaseline='middle';
+        g.fillStyle=g.strokeStyle=getComputedStyle(words).color;
+        g.lineWidth=size*.045;
+        letters.forEach((ch,j)=>{
+          const {drop,turn}=letterPose(j,letters.length);
+          g.save();
+          g.translate(100+(j-(letters.length-1)/2)*size,5+size*(.5+drop/100));
+          g.rotate(turn*Math.PI/180);
+          g.fillText(ch,0,0);g.strokeText(ch,0,0);
+          g.restore();
+        });
+      }
+      const grain=grains.get(Number(wrap.dataset.grain));
+      if(grain){
+        g.globalCompositeOperation='destination-in';
+        g.drawImage(grain.canvas,0,0,200,200);
+      }
+      ctx.drawImage(layer,-100,-100);
     }
     try{
+      const scroll=gold?await image(goldScroll):null;
+      if(gold&&document.fonts)await document.fonts.ready;
       const art=gold?['poop','gift','gift','poop']:paperArt[paper.design]||paperArt.animals;
       const icons=await Promise.all(art.map(k=>image('./picture-icons/'+k+'.webp')));
       const pics=await Promise.all(marks.map(async(id,i)=>{
@@ -349,15 +390,24 @@
       for(const [i,cell] of cards.entries()){
         const x=164+(i%5+(c.goal<5?(5-c.goal)/2:0))*218,y=351+Math.floor(i/5)*218;
         const finish=i===c.goal-1;
-        ctx.setLineDash(finish?[]:[12,10]);
-        box(x-98,y-98,196,196,42,'#fff',finish?ink:edge,finish?7:4);ctx.setLineDash([]);
-        if(finish)text('★',x+80,y-90,50,54,ink);
+        if(gold){
+          box(x-102,y-102,204,204,36,'#fff',finish?ink:'',4);
+          if(finish)text('★',x+94,y-101,36,39,ink);
+        }else{
+          ctx.setLineDash(finish?[]:[12,10]);
+          box(x-98,y-98,196,196,42,'#fff',finish?ink:edge,finish?7:4);ctx.setLineDash([]);
+          if(finish)text('★',x+80,y-90,50,54,ink);
+        }
         const words=cell.querySelector('.words'),el=cell.querySelector('.stamp-art');
         const color=getComputedStyle(el).getPropertyValue('--stamp-ink').trim()||ink;
         const angle=parseFloat(cell.querySelector('.imprint').style.transform.slice(7))||0;
         ctx.save();ctx.translate(x,y);ctx.rotate(angle*Math.PI/180);
-        if(words)text(words.textContent,0,-59,31,161,getComputedStyle(words).color,'Stamp, sans-serif');
-        drawMark(pics[i],0,words?18:0,words?130:152,el.tagName==='IMG'?null:color);
+        const tint=el.tagName==='IMG'?null:color;
+        if(gold)drawGold(cell,pics[i],scroll,tint);
+        else{
+          if(words)text(words.textContent,0,-59,31,161,getComputedStyle(words).color,'Stamp, sans-serif');
+          drawMark(pics[i],0,words?18:0,words?130:152,tint);
+        }
         ctx.restore();
       }
       const y=height-86;
@@ -396,7 +446,7 @@
     dialogContent.querySelectorAll('.archive .mark').forEach((cell,i)=>{
       if(!marks[i])return;
       cell.dataset.id=links[i]?.id||'';
-      inkPrint(cell.firstElementChild,i,links[i]?.print,paper.praise);
+      inkPrint(cell.firstElementChild,i,links[i]?.print,{gold,praise:paper.praise});
     });
   }
   function ticketHTML(t,preview=false) {
@@ -472,6 +522,7 @@
     panel.querySelectorAll('[data-act=ink]').forEach(btn=>btn.setAttribute('aria-pressed',String(btn.dataset.id===ink)));
   }
   function chooseStamp(profileId,kind){
+    const gold=kind==='restyle'?selectedMark.pile==='gold':D.points(profile(),kind).gold>0;
     const ink=cardColor(profile().color);
     const groups=[['カスタム',activeArt().reverse().map(t=>t.id)],['カラー',colors],['かたち',shapes]];
     const swatches=Object.keys(inkPalette).map(k=>'<button type="button" data-act="ink" data-id="'+k+'" aria-label="'+esc(D.cardColors[k])+'"></button>').join('');
@@ -503,7 +554,7 @@
       const seed=crypto.getRandomValues(new Uint32Array(1))[0];
       const phrase=nextPhrase();
       previews.set(btn.dataset.id,{seed,phrase});
-      inkPrint(btn.firstElementChild,0,{seed,phrase});
+      inkPrint(btn.firstElementChild,0,{seed,phrase},{gold});
       if(profile().praise!==false)btn.setAttribute('aria-label',stampName(btn.dataset.id)+' '+phrases[phrase]);
     });
   }
@@ -672,7 +723,19 @@ function trimmedStamp(image){
   }
   // Keep the same grain when reopening a card, without storing image data.
   const grains=new Map();
-  function inkPrint(art,i,print,praise=profile().praise) {
+  const goldScroll='./asobi-stamps/gold-scroll.webp';
+  // [left, top, width, height] as percentages of one impression.
+  const goldLayout=praise=>praise
+    ? {frame:[1,17,98,82],art:[20,24,60,56]}
+    : {frame:[1,2,98,96],art:[20,9,60,68]};
+  function positionGold(el,[left,top,width,height]){
+    Object.assign(el.style,{left:left+'%',top:top+'%',width:width+'%',height:height+'%'});
+  }
+  function letterPose(index,length){
+    const u=length>1?2*index/(length-1)-1:0;
+    return {drop:u*u*24,turn:u*14};
+  }
+  function inkPrint(art,i,print,{gold=false,praise=profile().praise}={}) {
     let seed=i+1;
     for(const ch of art.parentElement.dataset.id||'')seed=(Math.imul(seed,31)+ch.charCodeAt(0))>>>0;
     if(print)seed=print.seed;
@@ -682,6 +745,19 @@ function trimmedStamp(image){
     art.replaceWith(wrap);
     const edge=document.createElement('span');
     edge.className='ink-edge';
+    // The ornament shares the art's rotation, fibres and ink gaps.
+    if(gold){
+      wrap.classList.add('gold-imprint');
+      const layout=goldLayout(praise!==false);
+      const scroll=new Image();
+      scroll.className='stamp-scroll';
+      scroll.alt='';
+      scroll.draggable=false;
+      scroll.src=goldScroll;
+      positionGold(scroll,layout.frame);
+      positionGold(edge,layout.art);
+      wrap.append(scroll);
+    }
     edge.append(art);
     wrap.append(edge);
     if(praise!==false){
@@ -689,11 +765,11 @@ function trimmedStamp(image){
       wrap.classList.add('praised');
       const words=document.createElement('span');
       words.className='words';
-      words.style.fontSize=Math.min(20,84/phrase.length)+'cqw';
+      words.style.fontSize=(gold?Math.min(18,77/phrase.length):Math.min(20,84/phrase.length))+'cqw';
       for(const ch of phrase){
         const letter=document.createElement('span');
-        const u=2*words.childElementCount/(phrase.length-1)-1;
-        letter.style.transform='translateY('+(u*u*24)+'%) rotate('+(u*14)+'deg)';
+        const {drop,turn}=letterPose(words.childElementCount,phrase.length);
+        letter.style.transform='translateY('+drop+'%) rotate('+turn+'deg)';
         letter.textContent=ch;
         words.append(letter);
       }
@@ -715,9 +791,10 @@ function trimmedStamp(image){
         const size=random()<.13?2:1;
         ctx.clearRect(Math.floor(random()*128),Math.floor(random()*128),size,size);
       }
-      grains.set(key,'url('+canvas.toDataURL()+')');
+      grains.set(key,{canvas,mask:'url('+canvas.toDataURL()+')'});
     }
-    wrap.style.setProperty('--grain',grains.get(key));
+    wrap.dataset.grain=key;
+    wrap.style.setProperty('--grain',grains.get(key).mask);
   }
   let audio;
   function prepareSound(){
@@ -830,7 +907,7 @@ function trimmedStamp(image){
           cell.classList.add('filled');
           cell.dataset.id=e.id;
           cell.innerHTML=stampIcon(e.stamp);
-          inkPrint(cell.firstElementChild,pos,e.print);
+          inkPrint(cell.firstElementChild,pos,e.print,{gold:pile==='gold'});
 
           const left=grid.children.length-pos-1;
 
@@ -985,7 +1062,7 @@ function trimmedStamp(image){
     const {slots,index}=selectedMark;
     modal('swap-mark','どれと いれかえる？','<div class="art-grid swap-grid">'+slots.map((x,i)=>
       '<button type="button" data-act="swap-to" data-id="'+i+'" aria-label="'+(i+1)+'ばん"'+(i===index||!x.id?' disabled':'')+'>'+stampIcon(x.stamp)+'</button>').join('')+'</div>'+act('mark-back','もどる','button secondary full'));
-    dialogContent.querySelectorAll('.swap-grid button').forEach((b,i)=>inkPrint(b.firstElementChild,i,slots[i].print));
+    dialogContent.querySelectorAll('.swap-grid button').forEach((b,i)=>inkPrint(b.firstElementChild,i,slots[i].print,{gold:selectedMark.pile==='gold'}));
   }
   function updateMark(change){
     changed(s=>D.editMark(s,selectedMark,change),()=>{

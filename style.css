@@ -556,7 +556,7 @@ dialog[data-theme]:not([data-theme=yellow],[data-theme=orange]) .button.primary{
 .cover-paper[data-pattern=stripes]{background-image:repeating-linear-gradient(45deg,#ffffff99 0 5px,transparent 5px 12px)}
 .cover-paper.cover-gold{background-color:#fff0be;border-color:#deaf44;color:#805012}
 .cover-seal{display:grid;place-items:center;background:#fff;aspect-ratio:1;width:min(68%,100px);border-radius:50%;box-shadow:0 2px 3px #6a481a1f;padding:7%}
-.cover-seal :is(img,svg,span){width:100%;height:100%;object-fit:contain}
+.cover-seal > :is(img,svg,span){width:100%;height:100%;object-fit:contain}
 .album-nav{justify-content:space-between;margin:8px 0;flex-wrap:wrap}
 #album-result{display:block;width:100%;max-height:58dvh;object-fit:contain;-webkit-user-select:auto;user-select:auto;-webkit-touch-callout:default;margin-bottom:10px}
 .album-download{text-decoration:none;text-align:center}
@@ -573,8 +573,19 @@ dialog[data-theme]:not([data-theme=yellow],[data-theme=orange]) .button.primary{
 a.album-download{display:flex;align-items:center;justify-content:center;width:100%;min-height:48px}
 .cover-paper{grid-template-rows:auto auto auto}
 .cover-seal{height:clamp(68px,20vw,102px);width:auto;max-width:100%;padding:6px}
-.cover-seal :is(img,svg,span){min-width:0;min-height:0;max-width:100%;max-height:100%}
+.cover-seal > :is(img,svg,span){min-width:0;min-height:0;max-width:100%;max-height:100%}
 .archive .card-heading,.archive .card-title{text-wrap:balance}
 .archive-number{display:inline-block;white-space:nowrap;font-size:.79em}
 .stamp-card.archive h3{font-size:clamp(.88rem,4vw,1.18rem);text-wrap:balance}
 .swap-grid button:disabled{opacity:1;outline:3px solid var(--accent);outline-offset:-3px;background:var(--purple-pale)}
+
+/* Keep the open top for praise. Bleed only the print, never the touch target. */
+.gold-imprint{pointer-events:none;grid-template:100%/100%}
+.gold-imprint :is(.stamp-scroll,.ink-edge){position:absolute;bottom:auto}
+.gold-imprint .words{top:2.5%}
+.art-grid button:has(.gold-imprint){overflow:visible}
+:root[data-theme] .gold-card .stamp-grid .mark.filled{overflow:visible;border-color:transparent}
+.gold-card .mark.filled:last-child{box-shadow:0 0 0 2px var(--accent)}
+.gold-card .stamp-detail,.cover-gold .cover-seal{grid-template:100%/100%}
+.gold-card .gold-imprint{flex:none;width:106%;height:106%}
+.cover-gold .cover-seal{border-radius:22%;padding:3px}
