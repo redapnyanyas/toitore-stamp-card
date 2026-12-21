@@ -623,6 +623,10 @@ function trimmedStamp(image){
             img.src=source.url;
           }
         }
+        // Follow the cropped custom image as well as built-in transparent artwork.
+        if(ornament && typeof img.src==='string'){
+          img.parentElement.style.setProperty('--art-mask','url('+JSON.stringify(img.src)+')');
+        }
         if(!words&&!ornament)return;
         if(!inkColors.has(key)){
           const canvas=document.createElement('canvas');
@@ -756,30 +760,33 @@ function trimmedStamp(image){
     const g=strip.getContext('2d');
     let n=key+91;
     const random=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);
-    // Fine grains pulse independently. Larger flakes catch a moving diagonal reflection.
-    for(let i=0;i<390;i++){
-      const side=i<28?3:i<105?2:1;
-      const x=2+Math.floor(random()*(size-6)),y=2+Math.floor(random()*(size-6));
-      const phase=side===1?random():(x+.65*y)/size+random()*.14;
-      const cycles=side===1?1+Math.floor(random()*3):2;
-      for(let frame=0;frame<frames;frame++){
-        const wave=Math.cos(2*Math.PI*(phase-cycles*frame/frames));
-        const light=Math.pow((1+wave)/2,side===1?6:4);
-        const left=frame*size+x;
-        if(side>1){
-          g.fillStyle='#ffca38';
-          g.globalAlpha=.01+.45*light;
-          g.fillRect(left-1,y-1,side+2,side+2);
-        }
-        g.fillStyle='#fff';
-        g.globalAlpha=.06+(side===1?.73:.94)*light;
-        g.fillRect(left,y,side,side);
-      }
-    }
+    // Fine, neutral mica stays visible even when motion is disabled.
     const canvas=document.createElement('canvas');
     canvas.width=canvas.height=size;
-    canvas.getContext('2d').drawImage(strip,0,0);
-    const foil={canvas,url:'url('+strip.toDataURL()+')'};
+    const base=canvas.getContext('2d');
+    for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+      const tone=random();
+      if(tone<.32)continue;
+      base.fillStyle=tone<.49?'#000':'#fff';
+      base.globalAlpha=tone<.49?.12*random():.06+.44*random()**2;
+      base.fillRect(x,y,1,1);
+    }
+    for(let i=0;i<330;i++){
+      const side=i<32?3:i<128?2:1;
+      const x=1+Math.floor(random()*(size-4)),y=1+Math.floor(random()*(size-4));
+      const phase=random(),cycles=1+Math.floor(random()*3);
+      const tint=['#fff','#fff','#fff','#dcfaff','#ffe4ff'][i%5];
+      base.fillStyle=tint;
+      base.globalAlpha=.11+.55*random()**3;
+      base.fillRect(x,y,side,side);
+      for(let frame=0;frame<frames;frame++){
+        const wave=Math.cos(2*Math.PI*(phase-cycles*frame/frames));
+        g.fillStyle=tint;
+        g.globalAlpha=.01+.97*Math.pow((1+wave)/2,8);
+        g.fillRect(frame*size+x,y,side,side);
+      }
+    }
+    const foil={canvas,texture:'url('+canvas.toDataURL()+')',url:'url('+strip.toDataURL()+')'};
     foils.set(key,foil);
     return foil;
   }
@@ -851,7 +858,9 @@ function trimmedStamp(image){
       grains.set(key,{canvas,mask:'url('+canvas.toDataURL()+')'});
     }
     if(gold){
-      wrap.style.setProperty('--glitter',shimmer(key).url);
+      const foil=shimmer(key);
+      wrap.style.setProperty('--glitter',foil.url);
+      wrap.style.setProperty('--mica',foil.texture);
       wrap.style.setProperty('--twinkle-delay',-(seed%32)*.125+'s');
     }
     wrap.dataset.grain=key;

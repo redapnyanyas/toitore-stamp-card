@@ -600,14 +600,27 @@ a.album-download{display:flex;align-items:center;justify-content:center;width:10
   -webkit-mask:url("./asobi-stamps/gold-scroll.webp") center/100% 100% no-repeat;
   mask:url("./asobi-stamps/gold-scroll.webp") center/100% 100% no-repeat
 }
-.gold-imprint::after{
-  content:"";position:absolute;inset:0;z-index:1;pointer-events:none;
-  background:var(--glitter) left top/3200% 100% no-repeat;
-  image-rendering:pixelated
+/* Use the existing ink masks for shapes and ornament. Photos supply their own alpha. */
+.gold-imprint :is(.stamp-scroll,.stamp-ink),.gold-imprint .ink-edge:has(img)::after{
+  background-image:var(--mica);
+  background-size:100% 100%
 }
-@keyframes stamp-twinkle{to{background-position:100% 0}}
+.gold-imprint .ink-edge:has(img)::after{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  -webkit-mask:var(--art-mask,linear-gradient(transparent,transparent)) center/contain no-repeat;
+  mask:var(--art-mask,linear-gradient(transparent,transparent)) center/contain no-repeat
+}
+.gold-imprint .words span{
+  background:currentColor var(--mica) center/5em 5em;
+  -webkit-background-clip:text;background-clip:text;
+  -webkit-text-fill-color:transparent
+}
+@keyframes stamp-twinkle{to{background-position:100% 0,0 0}}
 @media (prefers-reduced-motion:no-preference){
-  .gold-imprint::after{
+  .gold-imprint :is(.stamp-scroll,.stamp-ink),.gold-imprint .ink-edge:has(img)::after{
+    background-image:var(--glitter),var(--mica);
+    background-size:3200% 100%,100% 100%;
+    background-repeat:no-repeat;
     animation:stamp-twinkle 4s steps(32,jump-none) var(--twinkle-delay) infinite
   }
 }
