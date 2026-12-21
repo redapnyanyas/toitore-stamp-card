@@ -69,7 +69,7 @@ fieldset{min-inline-size:0;margin:0;padding:0;border:0}
 .card-heading p{color:var(--muted);font-size:.86rem}
 .card-heading p strong{font-size:1.1rem;color:var(--purple)}
 .board-count{position:absolute;top:0;right:0;align-self:start;padding:4px 8px;border-radius:15px;background:var(--purple-pale);color:var(--purple);font-weight:900;font-variant-numeric:tabular-nums;white-space:nowrap;font-size:.82rem}
-.stamp-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:clamp(4px,1.5vw,10px);list-style:none;padding:0;margin:12px auto 10px;max-width:485px}
+.stamp-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));--slot-gap:clamp(4px,1.5vw,10px);gap:var(--slot-gap);list-style:none;padding:0;margin:12px auto 10px;max-width:485px}
 .mark{aspect-ratio:1;display:flex;align-items:center;justify-content:center;border-radius:22%;font-weight:900;min-width:0;overflow:hidden}
 .mark.empty{background:#fcf9ff;color:#9381a2;border:2px dashed #e5d9ef;font-size:clamp(.77rem,3.7vw,1.1rem)}
 .mark.next{background:#faf2fc;border-color:#cfaae6;color:#70449a}
@@ -517,8 +517,13 @@ dialog[data-theme]:not([data-theme=yellow],[data-theme=orange]) .button.primary{
 :root[data-theme] .stamp-grid .mark.next{border-color:var(--purple)}
 :root[data-theme] .stamp-grid .mark:last-child{border:4px double var(--accent);overflow:visible}
 .stamp-grid .mark:last-child::after{content:"★";position:absolute;right:-5px;top:-10px;font-size:14px;line-height:1;color:var(--accent);text-shadow:0 0 2px white;pointer-events:none}
-.gold-card .stamp-grid > .mark:only-child{grid-column:3}
-.gold-card .stamp-grid:has(> .mark:nth-child(3):last-child) > .mark:first-child{grid-column:2}
+/* Preserve the five-column reference size and enlarge only short gold rows. */
+.gold-card .stamp-grid:has(> .mark:is(:only-child,:nth-child(3):last-child)){
+  grid-template-columns:none;
+  grid-auto-flow:column;
+  grid-auto-columns:calc((100% - 4 * var(--slot-gap)) * .24);
+  justify-content:center
+}
 .stamp-ready{inset:3px 5px auto auto;z-index:2}
 .stamp-card:has(.stamp-ready) .compact-title span:last-child{visibility:hidden}
 .next-title{margin:12px 0 6px;color:var(--purple)}

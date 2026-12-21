@@ -288,7 +288,8 @@
     const dark=gold?'#724100':theme.getPropertyValue('--purple').trim();
     const ink=gold?'#c2871d':theme.getPropertyValue('--stamp-ink').trim();
     const edge=gold?'#e6ad3c':theme.getPropertyValue('--line').trim();
-    const width=1200,rows=Math.ceil(c.goal/5),height=375+rows*218;
+    const scale=gold && (c.goal===1||c.goal===3)?1.2:1;
+    const width=1200,rows=Math.ceil(c.goal/5),height=375+Math.round(rows*218*scale);
     const canvas=document.createElement('canvas');
     canvas.width=width;canvas.height=height;
     const ctx=canvas.getContext('2d');
@@ -398,11 +399,11 @@
       text([p.name.trim(),dateLabel(e.at)+' かんせい！'].filter(Boolean).join('　'),600,172,35,740);
       drawMark(icons[0],109,139,115);drawMark(icons[3],1091,139,115);
       for(const [i,cell] of cards.entries()){
-        const x=164+(i%5+(c.goal<5?(5-c.goal)/2:0))*218,y=351+Math.floor(i/5)*218;
+        const x=600+(i%5-(Math.min(c.goal,5)-1)/2)*218*scale,y=242+(Math.floor(i/5)+.5)*218*scale;
         const finish=i===c.goal-1;
         if(gold){
-          box(x-102,y-102,204,204,36,'#fff',finish?ink:'',4);
-          if(finish)text('★',x+94,y-101,36,39,ink);
+          box(x-102*scale,y-102*scale,204*scale,204*scale,36*scale,'#fff',finish?ink:'',4);
+          if(finish)text('★',x+94*scale,y-101*scale,36,39,ink);
         }else{
           ctx.setLineDash(finish?[]:[12,10]);
           box(x-98,y-98,196,196,42,'#fff',finish?ink:edge,finish?7:4);ctx.setLineDash([]);
@@ -411,7 +412,7 @@
         const words=cell.querySelector('.words'),el=cell.querySelector('.stamp-art');
         const color=getComputedStyle(el).getPropertyValue('--stamp-ink').trim()||ink;
         const angle=parseFloat(cell.querySelector('.imprint').style.transform.slice(7))||0;
-        ctx.save();ctx.translate(x,y);ctx.rotate(angle*Math.PI/180);
+        ctx.save();ctx.translate(x,y);ctx.scale(scale,scale);ctx.rotate(angle*Math.PI/180);
         const tint=el.tagName==='IMG'?null:color;
         if(gold)drawGold(cell,pics[i],scroll,tint);
         else{
@@ -755,14 +756,24 @@ function trimmedStamp(image){
     const g=strip.getContext('2d');
     let n=key+91;
     const random=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);
-    g.fillStyle='#fff';
-    for(let i=0;i<430;i++){
-      const x=Math.floor(random()*size),y=Math.floor(random()*size);
-      const phase=random(),cycles=1+Math.floor(random()*3),peak=.55+.45*random();
+    // Fine grains pulse independently. Larger flakes catch a moving diagonal reflection.
+    for(let i=0;i<390;i++){
+      const side=i<28?3:i<105?2:1;
+      const x=2+Math.floor(random()*(size-6)),y=2+Math.floor(random()*(size-6));
+      const phase=side===1?random():(x+.65*y)/size+random()*.14;
+      const cycles=side===1?1+Math.floor(random()*3):2;
       for(let frame=0;frame<frames;frame++){
-        const wave=Math.cos(2*Math.PI*(phase+cycles*frame/frames));
-        g.globalAlpha=.07+(peak-.07)*Math.pow((1+wave)/2,6);
-        g.fillRect(frame*size+x,y,1,1);
+        const wave=Math.cos(2*Math.PI*(phase-cycles*frame/frames));
+        const light=Math.pow((1+wave)/2,side===1?6:4);
+        const left=frame*size+x;
+        if(side>1){
+          g.fillStyle='#ffca38';
+          g.globalAlpha=.01+.45*light;
+          g.fillRect(left-1,y-1,side+2,side+2);
+        }
+        g.fillStyle='#fff';
+        g.globalAlpha=.06+(side===1?.73:.94)*light;
+        g.fillRect(left,y,side,side);
       }
     }
     const canvas=document.createElement('canvas');
