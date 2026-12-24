@@ -62,6 +62,7 @@
           options=settings.result||{};
           data=saved.result??D.stateData();
           const migrated=D.fillLegacyCardColors(data,options.theme);
+          data=D.sanitizeState(data);
           if (migrated) store.put(data,'family');
         } catch(e){failed=e;tx.abort();}
       };
@@ -88,9 +89,10 @@
         try {
           newState=req.result ?? D.stateData();
           D.fillLegacyCardColors(newState,legacyTheme);
+          newState=D.sanitizeState(newState);
           result=edit(newState);
           if (result?.replacement) {
-            newState=result.replacement;
+            newState=D.sanitizeState(result.replacement);
             D.fillLegacyCardColors(newState,legacyTheme);
           }
           if(result?.resetDevice)store.delete('deviceSettings');
@@ -1149,7 +1151,7 @@ function trimmedStamp(image){
       working=true;
       try{
         await writeDB(current=>{
-          if(JSON.stringify(current)!==JSON.stringify(source))throw Error('別の画面で変更されました。開き直してください。');
+          if(JSON.stringify(current)!==JSON.stringify(D.sanitizeState(source)))throw Error('別の画面で変更されました。開き直してください。');
           return {replacement:data};
         });
         view='card';render();

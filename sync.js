@@ -310,20 +310,34 @@ service cloud.firestore {
  async function download(head,local){
    const keys=Object.keys(head.parts);
    if(keys.length>1200||keys.some(k=>! /^(info|art_[\w-]{12,64}|(?:events|coupons)\d+)$/.test(k)))throw Error('同期形式を確認してください。');
-   const rows={};
+   // Validate the document list before requesting any chunks.
+   if(!keys.includes('info')||!head.refs||keys.some(k=>typeof head.parts[k]!=='string'||
+      !/^[A-Za-z0-9+/]{43}=$/.test(head.parts[k])||typeof head.refs[k]!=='string'||!/^p_[a-f0-9-]{36}$/.test(head.refs[k])))
+     throw Error('同期の一覧を確認してください。');
+   let total=0;
+   const rows=Object.create(null);
    for(let i=0;i<keys.length;i+=8)await Promise.all(keys.slice(i,i+8).map(async k=>{
      let text=local.body[k];
      if(local.hashes[k]!==head.parts[k])text=(await F.getDocFromServer(doc(head.refs[k]))).data()?.json;
-     if(!text||await digest(text)!==head.parts[k])throw Error('同期中に変更されました。再試行してください。');
+     if(typeof text!=='string'||!text||text.length>1048576||(total+=text.length)>D.max.backupFile)
+       throw Error('同期データの大きさを確認してください。');
+     if(await digest(text)!==head.parts[k])throw Error('同期中に変更されました。再試行してください。');
      rows[k]=JSON.parse(text);
    }));
    const {ids,...data}=rows.info;
+   if(!Array.isArray(ids)||ids.length!==keys.filter(k=>k.startsWith('art_')).length||
+      ids.some(id=>typeof id!=='string'||rows['art_'+id]?.id!==id))throw Error('同期の画像一覧が一致しません。');
    data.stamps=ids.map(id=>rows['art_'+id]);
    for(const type of ['events','coupons']){
      data[type]=[];
-     for(let i=0;rows[type+i];i++)data[type].push(...rows[type+i]);
+     const count=keys.filter(k=>k.startsWith(type)).length;
+     for(let i=0;i<count;i++){
+       const part=rows[type+i];
+       if(!Array.isArray(part)||data[type].length+part.length>D.max[type])throw Error('同期の記録がそろっていません。');
+       for(const item of part)data[type].push(item);
+     }
    }
-   return D.decode(D.encode(data)).data;
+   return D.sanitizeState(data);
  }
  async function upload(head,local,guard=()=>{}){
    const keys=Object.keys(local.body).filter(k=>local.hashes[k]!==head.parts[k]);

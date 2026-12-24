@@ -47,7 +47,22 @@
   const idOK = v => typeof v === 'string' && /^[A-Za-z0-9_-]{12,64}$/.test(v);
   const dateOK = v => typeof v === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(v) && !Number.isNaN(Date.parse(v));
   const rewardOK = v => obj(v) && has(rewardTypes, v.type) && str(v.name, 36);
-  const artOK = v => typeof v === 'string' && v.length <= 600000 && /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(v) && v.slice(v.indexOf(',')+1).length % 4 === 0;
+
+function rasterData(v,limit,pixels){
+ if(typeof v!=='string'||v.length>limit||!/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(v))return false;
+ const start=v.indexOf(',')+1;
+ if((v.length-start)%4!==0)return false;
+ try{
+  const h=atob(v.slice(start,start+44));
+  if(v.startsWith('data:image/jpeg;'))return h.startsWith('\xff\xd8\xff');
+  if(v.startsWith('data:image/webp;'))return h.startsWith('RIFF')&&h.slice(8,12)==='WEBP'&&['VP8 ','VP8L','VP8X'].includes(h.slice(12,16));
+  if(!h.startsWith('\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR')||h.length<24)return false;
+  const d=new DataView(Uint8Array.from(h,c=>c.charCodeAt(0)).buffer);
+  const w=d.getUint32(16),height=d.getUint32(20);
+  return w>0&&height>0&&w*height<=pixels;
+ }catch{return false}
+}
+  const artOK=v=>rasterData(v,600000,36000000);
   const cardColors = Object.freeze({red:'赤', blue:'青', yellow:'黄', green:'緑', pink:'桃', purple:'紫', orange:'橙'});
   const legacyCardColors = Object.freeze({lavender:'purple', sky:'blue', mint:'green', peach:'pink'});
   const defaultColor = 'purple';
@@ -334,8 +349,9 @@
     return out;
   }
   const nameKey = s=>s.toLowerCase().replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-96));
-  const declaredArtOK = v => typeof v === 'string' && v.length <= 8 * 1024 * 1024 && /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(v) && v.slice(v.indexOf(',')+1).length % 4 === 0;
+  const declaredArtOK=v=>rasterData(v,8*1024*1024,36000000);
   function parseCardSource(input) {
+    validate(typeof input==='string' && input.length<=max.cardFile);
     const a = JSON.parse(input);
     validate(Array.isArray(a) && a.length > 0 && a.length <= max.stamps, 'スタンプのJSON配列をえらんでください（1〜120枚）。');
     const names=new Set();
@@ -399,7 +415,7 @@
           decor[key]={stamp:a.stamp,...printFields(a.print)};
         }
       }
-      eventIds.add(e.id); out.events.push({id:e.id,profile:e.profile,at:e.at,kind:e.kind,diaper:e.diaper,normal:e.normal,gold:e.gold,...(e.stamp===undefined?{}:{stamp:e.stamp}),...printFields(e.print),...(e.decor?{decor}:{}),...(e.paper?{paper:e.paper}:{}),before:cleanCards(e.before),issued:e.issued.slice()});
+      eventIds.add(e.id); out.events.push({id:e.id,profile:e.profile,at:e.at,kind:e.kind,diaper:e.diaper,normal:e.normal,gold:e.gold,...(e.stamp===undefined?{}:{stamp:e.stamp}),...printFields(e.print),...(e.decor?{decor}:{}),...(e.paper?{paper:{color:e.paper.color,design:e.paper.design,pattern:e.paper.pattern,praise:e.paper.praise,reward:e.paper.reward && {type:e.paper.reward.type,name:e.paper.reward.name}}}:{}),before:cleanCards(e.before),issued:e.issued.slice()});
     }
     const byEvent=new Map(out.events.map(e=>[e.id,e]));
     for (const t of s.coupons) {
@@ -420,5 +436,5 @@
     validate(obj(b) && b.type===schema && b.version===version && dateOK(b.exportedAt),'このアプリのバックアップJSONをえらんでください。');
     return {at:b.exportedAt,data:sanitizeState(b.data)};
   }
-  return { markSlots,editMark,completedCards,stateData,defaults,cardColors,defaultColor,goalChoices,colorOK,fillLegacyCardColors,kinds,labels,rewardTypes,presets,max,fetchProfile,profileName,saveProfile,setStamp,rewardFor,points,record,undo,correct,lastEvent,stampEvents,couponsForProfile,redeem,math,removeStamp,addStamps,parseCardSource,encode,decode };
+  return { sanitizeState,markSlots,editMark,completedCards,stateData,defaults,cardColors,defaultColor,goalChoices,colorOK,fillLegacyCardColors,kinds,labels,rewardTypes,presets,max,fetchProfile,profileName,saveProfile,setStamp,rewardFor,points,record,undo,correct,lastEvent,stampEvents,couponsForProfile,redeem,math,removeStamp,addStamps,parseCardSource,encode,decode };
 });
