@@ -344,26 +344,59 @@ service cloud.firestore {
    const remove=Object.keys(head.parts).filter(k=>!(k in local.body));
    const next={version:crypto.randomUUID(),parts:local.hashes};
    if(remove.some(k=>! /^(info|art_[\w-]{12,64}|(?:events|coupons)\d+)$/.test(k)))throw Error('同期形式エラー');
-   // Large first transfers use staging documents with unique names.
    const refs={...head.refs};
    for(const k of remove)delete refs[k];
-   const changed=keys.map(k=>({k,id:'p_'+crypto.randomUUID()}));
-   for(let i=0;i<changed.length;i+=8){
-     const batch=F.writeBatch(fire);
-     for(const {k,id} of changed.slice(i,i+8)){
-       refs[k]=id;
-       batch.set(doc(id),{json:local.body[k]});
+   const groups=[[]],encoder=new TextEncoder();
+   let bytes=0;
+   for(const k of keys){
+     const size=encoder.encode(local.body[k]).length;
+     if(groups.at(-1).length>=8||bytes+size>4*1024*1024){
+       groups.push([]);
+       bytes=0;
      }
-     await batch.commit();
+     const id='p_'+crypto.randomUUID();
+     refs[k]=id;
+     groups.at(-1).push({k,id});
+     bytes+=size;
    }
    next.refs=refs;
-   await F.runTransaction(fire,async tx=>{
-     const current=(await tx.get(doc('head'))).data();
-     if((current?.version||'')!==head.version)throw Error('別端末の変更があります。');
-     guard();
-     tx.set(doc('head'),next);
-   });
-   const old=[...keys,...remove].map(k=>head.refs?.[k]).filter(id=>/^p_[a-f0-9-]{36}$/.test(id));
+   // Ordinary saves write the parts and their index together. Only large
+   // transfers stage earlier groups. Never remove data on an ambiguous commit.
+   const staged=[];
+   let finalAttempted=false;
+   try{
+     for(const group of groups){
+       const last=group===groups.at(-1);
+       await F.runTransaction(fire,async tx=>{
+         const current=(await tx.get(doc('head'))).data();
+         if((current?.version||'')!==head.version)throw Error('別端末の変更があります。');
+         guard();
+         for(const {k,id} of group)tx.set(doc(id),{json:local.body[k]});
+         if(last){
+           tx.set(doc('head'),next);
+           finalAttempted=true;
+         }
+       });
+       if(!last)staged.push(group);
+     }
+   }catch(error){
+     // Only this attempt's acknowledged UUIDs are candidates. Read the index
+     // in the same transaction as the deletes to protect concurrent updates.
+     for(const group of staged){
+       try{
+         await F.runTransaction(fire,async tx=>{
+           const live=(await tx.get(doc('head'))).data();
+           if(finalAttempted&&(!live||live.version===head.version))return;
+           if(live&&(!live.refs||!live.version||live.version===next.version))return;
+           const used=new Set(Object.values(live?.refs||{}));
+           for(const {id} of group)if(!used.has(id))tx.delete(doc(id));
+         });
+       }catch{break;}
+     }
+     throw error;
+   }
+   const used=new Set(Object.values(refs));
+   const old=[...keys,...remove].map(k=>head.refs?.[k]).filter(id=>/^p_[a-f0-9-]{36}$/.test(id)&&!used.has(id));
    for(let i=0;i<old.length;i+=8){
      const batch=F.writeBatch(fire);
      old.slice(i,i+8).forEach(id=>batch.delete(doc(id)));
